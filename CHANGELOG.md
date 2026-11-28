@@ -30,5 +30,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   cycle.
 - The samples stay in Rust, as each channel's edges; the window only gets what each
   pixel shows. A 100-million-sample `.sr` with 9 million edges reads in under a second.
+- Decoders: UART, SPI and I2C built in, and any written in JavaScript in
+  `Documents/sigNIMA/decoders`, read again as soon as a file there is saved, so a tab
+  decodes with a new decoder at once. A decoder waits as sigrok's do, `yield { clk:
+  "rise", cs: "low" }`, and stacks on another with `on`. How to write one is in
+  `docs/DECODERS.md`.
+- Add decoder: pick one, the channel each of its pins reads, guessed from the
+  channels' names, and its options. A file in the folder that is not a decoder is
+  listed with why. A tab's decoders show as chips over the waveforms, with a problem
+  in red, and are saved with the tab.
+- What the decoders found shows in rows under the waveforms, and in the decoded
+  list, searched, clicked to show it in the waveforms, and exported as CSV.
+- Decode > New decoder writes a decoder to start from in the folder, and Decode >
+  Open decoders folder opens it.
+- Decoders run in a Worker of their own, stopped after 30 seconds.
 
 [Unreleased]: https://github.com/nimaltd/sigNIMA/commits/main

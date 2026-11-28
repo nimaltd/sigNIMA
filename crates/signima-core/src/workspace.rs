@@ -1,6 +1,7 @@
 //! What is open in the window, kept in `workspace.toml`, so the app opens the
 //! way it was left: the same tabs, in the same window.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
@@ -28,8 +29,25 @@ pub enum TabKind {
     File,
 }
 
+/// A decoder on a tab: which one, the channels it reads, and its options.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DecoderSetup {
+    /// The decoder's id, as its file says it.
+    pub id: String,
+    /// Each of its pins and the capture's channel it reads, counted from 0.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub channels: BTreeMap<String, u32>,
+    /// The options chosen; the rest take their defaults.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, toml::Value>,
+    /// For a decoder on top of another: that one's place in the tab's list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<usize>,
+}
+
 /// One open tab: where its capture comes from, and how it was set up.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TabSetup {
     pub name: String,
@@ -49,6 +67,9 @@ pub struct TabSetup {
     /// The channels captured, counted from 0; empty for all of them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub channels: Vec<u8>,
+    /// The decoders on it, in the order they were added.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decoders: Vec<DecoderSetup>,
 }
 
 fn is_zero(value: &u64) -> bool {
@@ -95,7 +116,7 @@ impl WindowState {
 }
 
 /// Everything in `workspace.toml`. A value missing from the file takes its default.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Workspace {
     /// The tab in front, counted from 0.
@@ -175,6 +196,24 @@ mod tests {
                 },
                 TabSetup {
                     path: "E:/captures/i2c.sr".into(),
+                    decoders: vec![
+                        DecoderSetup {
+                            id: "uart".into(),
+                            channels: [("rx".to_string(), 1)].into(),
+                            options: [
+                                ("baud".to_string(), toml::Value::Integer(115_200)),
+                                ("parity".to_string(), toml::Value::String("even".into())),
+                                ("stop".to_string(), toml::Value::Float(1.5)),
+                            ]
+                            .into(),
+                            on: None,
+                        },
+                        DecoderSetup {
+                            id: "my-protocol".into(),
+                            on: Some(0),
+                            ..DecoderSetup::default()
+                        },
+                    ],
                     ..tab("i2c.sr", TabKind::File)
                 },
             ],

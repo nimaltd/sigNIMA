@@ -1,6 +1,7 @@
 // What is in the menu bar. Items for later phases of the roadmap are listed
 // already, greyed out with their phase, so the menus show where the app is going.
 
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { NEW_TABS, type TabKind } from "./new-tab";
 import type { Command } from "./palette";
@@ -44,6 +45,8 @@ export type AppActions = {
   openFile(): void;
   /** Asks where to save the capture in front, and saves it there. */
   saveFile(): void;
+  /** Opens the dialog that adds a decoder to the capture in front. */
+  addDecoder(): void;
   /** Opens the app's settings. */
   settings(): void;
   /** Opens the command palette. */
@@ -88,8 +91,6 @@ export function buildMenus(app: AppActions): Menu[] {
           enabled: () => capture() !== null,
           run: app.saveFile,
         },
-        later("Export decoded list...", 2),
-        null,
         {
           label: "Close tab",
           shortcut: keys("Ctrl+Shift+W", "Cmd+W"),
@@ -110,7 +111,17 @@ export function buildMenus(app: AppActions): Menu[] {
       items: [
         { label: "Copy", shortcut: keys("Ctrl+C", "Cmd+C"), run: () => document.execCommand("copy") },
         null,
-        later("Find in decoded...", 2, keys("Ctrl+Shift+F", "Cmd+F")),
+        {
+          label: "Find in decoded...",
+          shortcut: keys("Ctrl+Shift+F", "Cmd+F"),
+          enabled: () => (activeTab()?.decoding.uses.length ?? 0) > 0,
+          run: () => {
+            const tab = activeTab();
+            if (!tab) return;
+            tab.showList = true;
+            setTimeout(() => document.querySelector<HTMLInputElement>(".slot:not(.hidden) .list .search")?.focus(), 0);
+          },
+        },
       ],
     },
     {
@@ -138,7 +149,15 @@ export function buildMenus(app: AppActions): Menu[] {
             }
           },
         },
-        later("Decoded list", 2),
+        {
+          label: "Decoded list",
+          enabled: () => (activeTab()?.decoding.uses.length ?? 0) > 0,
+          checked: () => activeTab()?.showList === true,
+          run: () => {
+            const tab = activeTab();
+            if (tab) tab.showList = !tab.showList;
+          },
+        },
         null,
         {
           label: "Next tab",
@@ -192,10 +211,10 @@ export function buildMenus(app: AppActions): Menu[] {
     {
       title: "Decode",
       items: [
-        later("Add decoder...", 2),
+        { label: "Add decoder...", enabled: () => capture() !== null, run: app.addDecoder },
         null,
-        later("Open decoders folder", 2),
-        later("New decoder...", 2),
+        { label: "Open decoders folder", run: () => void invoke("decoders_open_folder") },
+        { label: "New decoder...", run: () => void invoke("decoders_new") },
       ],
     },
     {

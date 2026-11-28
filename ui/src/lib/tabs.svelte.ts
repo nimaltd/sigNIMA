@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { CaptureState } from "./capture.svelte";
+import { type DecoderUse, Decoding } from "./decode/decoding.svelte";
 import { CAPTURE_NAME, type TabKind } from "./new-tab";
 import { settings } from "./settings.svelte";
 
@@ -14,6 +15,7 @@ export type TabSetup = {
   sample_rate?: number;
   samples?: number;
   channels?: number[];
+  decoders?: DecoderUse[];
 };
 
 /** What the UI saves of `Workspace` in workspace.rs; the window's place comes from the window. */
@@ -41,6 +43,10 @@ export class Tab {
   channels: number[] = $state([]);
   /** The capture a file tab opened. */
   readonly capture: CaptureState | null = null;
+  /** The decoders on the tab, and what they found. */
+  readonly decoding: Decoding;
+  /** Whether the decoded list shows under the waveforms. */
+  showList = $state(false);
 
   constructor(setup: TabSetup) {
     this.kind = setup.kind;
@@ -50,6 +56,7 @@ export class Tab {
     this.sampleRate = setup.sample_rate ?? 0;
     this.samples = setup.samples ?? 0;
     this.channels = [...(setup.channels ?? [])];
+    this.decoding = new Decoding(setup.decoders ?? []);
     if (setup.kind === "file" && this.path) {
       this.capture = new CaptureState(this.path);
       void this.capture.load();
@@ -66,6 +73,13 @@ export class Tab {
       sample_rate: this.sampleRate,
       samples: this.samples,
       channels: [...this.channels],
+      decoders: $state.snapshot(this.decoding.uses).map((use) => ({
+        id: use.id,
+        channels: use.channels,
+        // TOML has no null: what is not chosen is left out.
+        options: Object.fromEntries(Object.entries(use.options).filter(([, value]) => value !== null && value !== undefined)),
+        ...(use.on === undefined ? {} : { on: use.on }),
+      })),
     };
   }
 }
@@ -143,6 +157,7 @@ export function closeTab(tab: Tab): void {
   if (index < 0) {
     return;
   }
+  tab.decoding.stop();
   tab.capture?.close();
   tabs.splice(index, 1);
   const after = index < view.active ? view.active - 1 : view.active;

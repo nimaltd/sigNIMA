@@ -2,13 +2,32 @@
   import { onMount } from "svelte";
   import type { ChannelView, Measure } from "./capture.svelte";
   import { settings, unzoomed } from "./settings.svelte";
-  import type { Tab } from "./tabs.svelte";
+  import { catalog } from "./decode/catalog.svelte";
+  import DecodedList from "./decode/DecodedList.svelte";
+  import { firstEndingAfter } from "./decode/decoding.svelte";
+  import type { Annotation } from "./decode/engine";
+  import { type Tab, changed } from "./tabs.svelte";
   import { appScheme } from "./theme.svelte";
   import { CHANNEL_COLORS, CHANNEL_COLORS_LIGHT, formatCount, formatFrequency, formatTick, formatTime, tickStep, ticks } from "./waveform";
 
   // A capture's channels as waveforms: zoomed with the wheel at the pointer, moved by dragging, cursor A placed with a
   // click and B with Shift and a click. The pulse under the pointer is measured.
-  let { tab, active }: { tab: Tab; active: boolean } = $props();
+  let {
+    tab,
+    active,
+    ondecoder,
+  }: {
+    tab: Tab;
+    active: boolean;
+    /** Opens the decoder dialog: to change the decoder at this place in the tab's list, or with null to add one. */
+    ondecoder: (index: number | null) => void;
+  } = $props();
+
+  /** The decoders' colors, in the order they were added. */
+  const DECODER_COLORS = ["#2dd4bf", "#fb923c", "#60a5fa", "#f472b6", "#a3e635", "#facc15"];
+
+  /** A row of what a decoder found, under the channels. */
+  type Lane = { use: number; row: string; label: string; list: Annotation[]; color: string };
 
   const capture = $derived(tab.capture!);
 
@@ -24,6 +43,25 @@
   let height = $state(0);
   const traceWidth = $derived(Math.max(1, width - GUTTER));
   const rowHeight = $derived(Math.max(22, Math.round(unzoomed(settings.font_size) * 2.2)));
+  const laneHeight = $derived(Math.max(18, Math.round(unzoomed(settings.font_size) * 1.7)));
+
+  /** Every row a decoder found something in, in the decoders' order and their rows' order. */
+  const lanes = $derived.by((): Lane[] => {
+    void tab.decoding.version;
+    const out: Lane[] = [];
+    tab.decoding.uses.forEach((use, index) => {
+      const meta = tab.decoding.meta(use);
+      const found = tab.decoding.found[index];
+      if (!meta || !found) return;
+      for (const [row, name] of Object.entries(meta.rows)) {
+        const list = found.rows.get(row);
+        if (list && list.length > 0) {
+          out.push({ use: index, row, label: `${meta.name} ${name}`, list, color: DECODER_COLORS[index % DECODER_COLORS.length] });
+        }
+      }
+    });
+    return out;
+  });
 
   /** What Rust last drew from, and for which range. */
   let views: ChannelView[] = [];
@@ -187,6 +225,59 @@
       ctx.restore();
     });
 
+    // What the decoders found, a lane a row, under the channels.
+    const lanesTop = RULER + info.channels.length * rowHeight;
+    lanes.forEach((lane, index) => {
+      const top = lanesTop + index * laneHeight;
+      if (top > height) return;
+      ctx.strokeStyle = color("--border");
+      ctx.beginPath();
+      ctx.moveTo(0, top + laneHeight + 0.5);
+      ctx.lineTo(width, top + laneHeight + 0.5);
+      ctx.stroke();
+      ctx.fillStyle = lane.color;
+      ctx.fillRect(8, top + laneHeight / 2 - 4, 4, 8);
+      ctx.fillStyle = color("--muted");
+      ctx.font = `${Math.round(font * 0.85)}px ${color("--font-ui")}`;
+      ctx.fillText(lane.label.length > 16 ? `${lane.label.slice(0, 15)}…` : lane.label, 18, top + laneHeight / 2);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(GUTTER, top, traceWidth, laneHeight);
+      ctx.clip();
+      ctx.font = `${Math.round(font * 0.85)}px ${color("--font-mono")}`;
+      const boxTop = top + 2;
+      const boxHeight = laneHeight - 4;
+      let lastPixel = -Infinity;
+      for (let at = firstEndingAfter(lane.list, capture.from); at < lane.list.length; at++) {
+        const annotation = lane.list[at];
+        if (annotation.start > capture.to) break;
+        const x0 = Math.max(GUTTER - 2, xOf(annotation.start));
+        const x1 = Math.min(width + 2, xOf(annotation.end));
+        // Many in one pixel draw as one.
+        if (x1 - x0 < 1.5 && Math.floor(x0) === lastPixel) continue;
+        lastPixel = Math.floor(x0);
+        const boxWidth = Math.max(1, x1 - x0);
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = lane.color;
+        ctx.fillRect(x0, boxTop, boxWidth, boxHeight);
+        ctx.globalAlpha = 1;
+        if (boxWidth >= 3) {
+          ctx.strokeStyle = lane.color;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x0 + 0.5, boxTop + 0.5, boxWidth - 1, boxHeight - 1);
+        }
+        if (boxWidth > 12) {
+          const text = ctx.measureText(annotation.text).width <= boxWidth - 6 ? annotation.text : "…";
+          if (text !== "…" || boxWidth > 18) {
+            ctx.fillStyle = color("--text");
+            ctx.fillText(text, Math.max(x0, GUTTER) + 3, top + laneHeight / 2);
+          }
+        }
+      }
+      ctx.restore();
+    });
+
     // The cursors, and the pointer's line.
     const cursor = (sample: number | null, label: string, stroke: string) => {
       if (sample === null) return;
@@ -233,9 +324,32 @@
     void capture.cursorB;
     void pointer;
     void hover;
+    void lanes;
     void appScheme();
     draw();
   });
+
+  // The decoders run again when the capture opens, when one is added, changed or taken away, and when the
+  // decoders folder changes: a decoder saved there decodes at once.
+  $effect(() => {
+    void tab.decoding.uses;
+    void catalog.version;
+    if (capture.info && catalog.version > 0) void tab.decoding.run(capture);
+  });
+
+  /** Shows a decoded line in the middle of the waveforms, closer if it is too small to see. */
+  function pick(annotation: Annotation) {
+    const span = capture.to - capture.from;
+    const wanted = Math.max(span > (annotation.end - annotation.start) * 400 ? (annotation.end - annotation.start) * 40 : span, 16);
+    const middle = (annotation.start + annotation.end) / 2;
+    capture.setRange(middle - wanted / 2, middle + wanted / 2);
+    capture.cursorA = annotation.start;
+  }
+
+  function removeDecoder(index: number) {
+    tab.decoding.remove(index);
+    changed();
+  }
 
   /** Measures the pulse under the pointer: one question at a time. */
   let measuring = false;
@@ -370,6 +484,33 @@
     {/if}
   </div>
 
+  {#if capture.info}
+    <div class="decoders">
+      {#each tab.decoding.uses as use, index (index)}
+        {@const meta = tab.decoding.meta(use)}
+        {@const found = tab.decoding.found[index]}
+        <span class="chip" class:bad={!meta || found?.problem} style:--chip={DECODER_COLORS[index % DECODER_COLORS.length]}>
+          <button class="chip-name" title={found?.problem ?? "Change it"} onclick={() => ondecoder(index)}>
+            {meta?.name ?? use.id}:
+            {Object.entries(use.channels)
+              .map(([pin, channel]) => `${meta?.channels.concat(meta.optional).find((item) => item.id === pin)?.name ?? pin}=${capture.info?.channels[channel] ?? channel}`)
+              .join(" ")}
+            {#if found?.problem}<span class="chip-problem">{found.problem}</span>{/if}
+          </button>
+          <button class="chip-x" title="Take it away" aria-label="Take {meta?.name ?? use.id} away" onclick={() => removeDecoder(index)}>×</button>
+        </span>
+      {/each}
+      <button class="btn small" onclick={() => ondecoder(null)}>Add decoder...</button>
+      {#if tab.decoding.running}<span class="dim">Decoding...</span>{/if}
+      <span class="spacer"></span>
+      {#if tab.decoding.uses.length > 0}
+        <button class="btn small" class:on={tab.showList} aria-pressed={tab.showList} onclick={() => (tab.showList = !tab.showList)}>
+          Decoded list
+        </button>
+      {/if}
+    </div>
+  {/if}
+
   {#if capture.problem}
     <p class="problem">Could not open {capture.path}: {capture.problem}</p>
   {/if}
@@ -390,6 +531,10 @@
       }}
     ></canvas>
   </div>
+
+  {#if tab.showList && tab.decoding.uses.length > 0}
+    <DecodedList decoding={tab.decoding} {capture} onpick={pick} />
+  {/if}
 
   <div class="readout">
     <span class="a">A {capture.cursorA === null ? "click" : formatTick(capture.cursorA / rate, perPixel)}</span>
@@ -428,6 +573,59 @@
     font-size: 12px;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
+  }
+
+  .decoders {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 60ch;
+    border: 1px solid var(--chip);
+    border-radius: 999px;
+  }
+
+  .chip.bad {
+    border-color: var(--bad);
+  }
+
+  .chip-name,
+  .chip-x {
+    padding: 2px 4px 2px 10px;
+    overflow: hidden;
+    font: inherit;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .chip-x {
+    padding: 2px 10px 2px 4px;
+    color: var(--muted);
+  }
+
+  .chip-x:hover {
+    color: var(--bad);
+  }
+
+  .chip-problem {
+    margin-left: 6px;
+    color: var(--bad);
+  }
+
+  .btn.on {
+    border-color: var(--accent);
   }
 
   .readout {

@@ -129,6 +129,22 @@ export class CaptureState {
     }
   }
 
+  /** A channel's level at sample 0 and its edges, for the decoders: asked of Rust once, then kept. */
+  edges(channel: number): Promise<Float64Array> {
+    if (!this.info) return Promise.reject(new Error("the capture is not open"));
+    let found = this.edgeCache.get(channel);
+    if (!found) {
+      // The bytes come as an ArrayBuffer, or, where the IPC carries them as JSON, as an array of byte values.
+      found = invoke<ArrayBuffer | number[]>("capture_edges", { id: this.info.id, channel }).then(
+        (bytes) => new Float64Array(bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer),
+      );
+      this.edgeCache.set(channel, found);
+    }
+    return found;
+  }
+
+  private edgeCache = new Map<number, Promise<Float64Array>>();
+
   close(): void {
     if (this.info) void invoke("capture_close", { id: this.info.id });
   }

@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod captures;
+mod decoders;
 mod window;
 
 use std::path::PathBuf;
@@ -101,6 +102,12 @@ fn set_workspace(workspace: Workspace, file: State<Saved<Workspace>>) -> Result<
     Ok(())
 }
 
+/// Writes text to a file the user picked, such as a decoded list as CSV.
+#[tauri::command]
+async fn save_text(path: String, text: String) -> Result<(), String> {
+    std::fs::write(&path, text).map_err(|error| format!("could not write {path}: {error}"))
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -125,6 +132,7 @@ fn main() {
             });
             app.manage(window::Unsaved::default());
             app.manage(captures::Captures::default());
+            app.manage(decoders::DecodersFolder::new(app.handle()));
             if let Some(main) = app.get_webview_window("main") {
                 // Before the window shows, so it never changes size in sight.
                 window::set_menu_font_size(&main, menu_font_size);
@@ -150,6 +158,12 @@ fn main() {
             captures::capture_count,
             captures::capture_save,
             captures::capture_close,
+            captures::capture_edges,
+            decoders::decoders_folder,
+            decoders::decoders_list,
+            decoders::decoders_open_folder,
+            decoders::decoders_new,
+            save_text,
         ])
         .run(tauri::generate_context!())
         .expect("sigNIMA could not start");

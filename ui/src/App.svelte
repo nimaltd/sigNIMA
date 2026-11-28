@@ -13,11 +13,14 @@
   import TabBar from "./lib/TabBar.svelte";
   import UpdateDialog from "./lib/UpdateDialog.svelte";
   import WaveformView from "./lib/WaveformView.svelte";
+  import DecoderDialog from "./lib/decode/DecoderDialog.svelte";
+  import { catalog } from "./lib/decode/catalog.svelte";
+  import type { DecoderUse } from "./lib/decode/decoding.svelte";
   import Welcome from "./lib/Welcome.svelte";
   import { buildMenus, isEnabled, itemForKey, menuCommands, menuForAltKey } from "./lib/menus";
   import type { Command } from "./lib/palette";
   import { loadSettings, settings, unzoomed, updateSettings } from "./lib/settings.svelte";
-  import { activeTab, fileName, loadWorkspace, newTab, openCaptureFile, showTab, tabs, view } from "./lib/tabs.svelte";
+  import { type Tab, activeTab, changed, fileName, loadWorkspace, newTab, openCaptureFile, showTab, tabs, view } from "./lib/tabs.svelte";
   import type { TabKind } from "./lib/new-tab";
   import { appScheme } from "./lib/theme.svelte";
   import { checkForUpdate, type UpdateCheck } from "./lib/update";
@@ -32,8 +35,11 @@
   let palette: Command[] | null = $state(null);
   /** What looking for a newer version found, while it is shown. */
   let updateCheck: UpdateCheck | null = $state(null);
+  /** The decoder dialog while it is open: for which tab, and which decoder of it, or null to add one. */
+  let decoderDialog: { tab: Tab; index: number | null } | null = $state(null);
+
   /** Whether one of the app's own dialogs is open, which has the keyboard. */
-  const dialogOpen = $derived(aboutOpen || settingsOpen || palette !== null || updateCheck !== null);
+  const dialogOpen = $derived(aboutOpen || settingsOpen || decoderDialog !== null || palette !== null || updateCheck !== null);
   let menuBar: MenuBar;
 
   const menus = buildMenus({
@@ -42,10 +48,23 @@
     newTab,
     openFile: () => void openFile(),
     saveFile: () => void saveFile(),
+    addDecoder: () => {
+      const tab = activeTab();
+      if (tab?.capture?.info) decoderDialog = { tab, index: null };
+    },
     settings: () => (settingsOpen = true),
     commandPalette: openPalette,
     checkUpdates: () => void lookForUpdate(true),
   });
+
+  function saveDecoder(use: DecoderUse) {
+    if (!decoderDialog) return;
+    const { tab, index } = decoderDialog;
+    if (index === null) tab.decoding.add(use);
+    else tab.decoding.replace(index, use);
+    changed();
+    decoderDialog = null;
+  }
 
   /** The files sigNIMA opens and saves. */
   const CAPTURE_FILES = [
@@ -106,6 +125,7 @@
   }
 
   onMount(() => {
+    catalog.start();
     // A capture file dropped on the window opens in a tab.
     const dropped = getCurrentWebview().onDragDropEvent((event) => {
       if (event.payload.type !== "drop") return;
@@ -179,7 +199,7 @@
       {#each tabs as tab, i (tab.id)}
         <div class="slot" class:hidden={i !== view.active || view.welcome}>
           {#if tab.capture}
-            <WaveformView {tab} active={i === view.active && !view.welcome} />
+            <WaveformView {tab} active={i === view.active && !view.welcome} ondecoder={(index) => (decoderDialog = { tab, index })} />
           {:else}
             <PlannedView {tab} />
           {/if}
@@ -208,6 +228,16 @@
       updateCheck = null;
     }}
     onclose={() => (updateCheck = null)}
+  />
+{/if}
+
+{#if decoderDialog && decoderDialog.tab.capture?.info}
+  <DecoderDialog
+    channels={decoderDialog.tab.capture.info.channels}
+    uses={decoderDialog.tab.decoding.uses}
+    editing={decoderDialog.index === null ? null : { index: decoderDialog.index, use: decoderDialog.tab.decoding.uses[decoderDialog.index] }}
+    onsave={saveDecoder}
+    onclose={() => (decoderDialog = null)}
   />
 {/if}
 

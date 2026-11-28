@@ -313,13 +313,15 @@ file PulseView wrote itself.
 
 ### Phase 2: decoders
 
-- [ ] The JavaScript decoder API, its Workers, time limits and stacking
-- [ ] The decoders folder, read again on every change, with mistakes listed
-- [ ] UART, SPI and I2C, built in
-- [ ] Rows under the waveforms, the decoded list, search, export to CSV
-- [ ] Decode > New decoder
+- [x] The JavaScript decoder API, its Workers, time limits and stacking
+- [x] The decoders folder, read again on every change, with mistakes listed (with their
+  line for a decoder that throws; a file that does not parse says why, without a line)
+- [x] UART, SPI and I2C, built in
+- [x] Rows under the waveforms, the decoded list, search, export to CSV
+- [x] Decode > New decoder, and `docs/DECODERS.md`
 
-Done when a decoder written in the folder decodes a capture with no restart.
+Done when a decoder written in the folder decodes a capture with no restart. Done: a
+decoder saved into the folder while a tab waited for it decoded at once.
 
 ### Phase 3: packets in YAML and JSON
 

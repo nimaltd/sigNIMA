@@ -127,6 +127,27 @@ pub async fn capture_save(
         .map_err(|error| error.to_string())?
 }
 
+/// A channel's level at sample 0 and its edges, as numbers of 8 bytes, little
+/// endian: what a decoder reads, sent as bytes rather than as text.
+#[tauri::command]
+pub async fn capture_edges(
+    id: u32,
+    channel: usize,
+    captures: State<'_, Captures>,
+) -> Result<tauri::ipc::Response, String> {
+    let capture = captures.get(id)?;
+    let channel = capture
+        .channels
+        .get(channel)
+        .ok_or("the capture has no such channel")?;
+    let mut bytes = Vec::with_capacity((channel.edges.len() + 1) * 8);
+    bytes.extend_from_slice(&f64::from(u8::from(channel.initial)).to_le_bytes());
+    for &edge in &channel.edges {
+        bytes.extend_from_slice(&(edge as f64).to_le_bytes());
+    }
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[tauri::command]
 pub fn capture_close(id: u32, captures: State<Captures>) {
     captures

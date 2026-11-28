@@ -13,9 +13,10 @@ of terNIMA, netNIMA, bleNIMA and libNIMA: the same look, the same menus and tabs
 
 ## 🚧 Where it is
 
-sigNIMA is at Phase 1 of the [plan](docs/PLAN.md): it opens and saves capture files
-(sigrok's `.sr`, VCD and CSV) and shows them as waveforms, with cursors and
-measurements. It captures from no device and decodes nothing yet. What changed is in
+sigNIMA is at Phase 2 of the [plan](docs/PLAN.md): it opens and saves capture files
+(sigrok's `.sr`, VCD and CSV), shows them as waveforms with cursors and measurements,
+and decodes UART, SPI, I2C and any protocol written in its decoders folder: see
+[docs/DECODERS.md](docs/DECODERS.md). It captures from no device yet. What changed is in
 [CHANGELOG.md](CHANGELOG.md).
 
 ---

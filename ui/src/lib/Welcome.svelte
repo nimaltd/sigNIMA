@@ -53,9 +53,9 @@
 
   <div class="table">
     <span class="label">Phase</span>
-    <span>{CURRENT_PHASE} of {lastPhase}, {phaseName(CURRENT_PHASE).toLowerCase()}: the window, its menus, tabs and settings</span>
+    <span>{CURRENT_PHASE} of {lastPhase}: {phaseName(CURRENT_PHASE)}</span>
     <span class="label">Next</span>
-    <span>Phase {CURRENT_PHASE + 1}, {phaseName(CURRENT_PHASE + 1).toLowerCase()}</span>
+    <span>Phase {CURRENT_PHASE + 1}: {phaseName(CURRENT_PHASE + 1)}</span>
     <span class="label">Analyzers</span>
     <span>FX2 boards with fx2lafw, SUMP over serial, and the rest through sigrok-cli</span>
     <span class="label">Files</span>

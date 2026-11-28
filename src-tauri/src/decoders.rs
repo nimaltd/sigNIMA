@@ -1,0 +1,129 @@
+//! The decoders folder, `Documents/sigNIMA/decoders`: made on first start, its
+//! files read for the UI, and watched, so a decoder saved there shows at once.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
+
+/// What a new decoder starts from.
+const TEMPLATE: &str = include_str!("decoder_template.js");
+
+/// The largest decoder file read: anything bigger is not a decoder.
+const LARGEST: u64 = 1024 * 1024;
+
+pub struct DecodersFolder {
+    path: PathBuf,
+    /// Kept for as long as the app runs: dropping it stops the watching.
+    _watcher: Mutex<Option<RecommendedWatcher>>,
+}
+
+impl DecodersFolder {
+    /// Makes the folder when it is missing, and watches it: every change tells the UI, which reads it again.
+    pub fn new(app: &AppHandle) -> Self {
+        let path = app
+            .path()
+            .document_dir()
+            .map(|documents| documents.join("sigNIMA").join("decoders"))
+            .or_else(|_| {
+                app.path()
+                    .app_config_dir()
+                    .map(|config| config.join("decoders"))
+            })
+            .unwrap_or_else(|_| PathBuf::from("decoders"));
+        let _ = fs::create_dir_all(&path);
+        let handle = app.clone();
+        let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+            if event.is_ok() {
+                let _ = handle.emit("decoders-changed", ());
+            }
+        })
+        .ok()
+        .and_then(|mut watcher| {
+            watcher
+                .watch(&path, RecursiveMode::NonRecursive)
+                .ok()
+                .map(|()| watcher)
+        });
+        Self {
+            path,
+            _watcher: Mutex::new(watcher),
+        }
+    }
+}
+
+/// A decoder file and what it holds.
+#[derive(Serialize)]
+pub struct DecoderFile {
+    file: String,
+    path: String,
+    text: String,
+}
+
+#[tauri::command]
+pub fn decoders_folder(folder: State<DecodersFolder>) -> String {
+    folder.path.to_string_lossy().into_owned()
+}
+
+/// The decoders in the folder, by name.
+#[tauri::command]
+pub fn decoders_list(folder: State<DecodersFolder>) -> Result<Vec<DecoderFile>, String> {
+    let entries = fs::read_dir(&folder.path)
+        .map_err(|error| format!("could not read {}: {error}", folder.path.display()))?;
+    let mut files: Vec<DecoderFile> = entries
+        .flatten()
+        .filter(|entry| {
+            let path = entry.path();
+            path.extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("js"))
+                && entry
+                    .metadata()
+                    .is_ok_and(|meta| meta.is_file() && meta.len() <= LARGEST)
+        })
+        .filter_map(|entry| {
+            let path = entry.path();
+            Some(DecoderFile {
+                file: entry.file_name().to_string_lossy().into_owned(),
+                text: fs::read_to_string(&path).ok()?,
+                path: path.to_string_lossy().into_owned(),
+            })
+        })
+        .collect();
+    files.sort_by_key(|file| file.file.to_lowercase());
+    Ok(files)
+}
+
+/// Opens the folder in the OS's file manager.
+#[tauri::command]
+pub fn decoders_open_folder(app: AppHandle, folder: State<DecodersFolder>) -> Result<(), String> {
+    app.opener()
+        .open_path(folder.path.to_string_lossy(), None::<&str>)
+        .map_err(|error| error.to_string())
+}
+
+/// Writes a new decoder to start from, under a name not taken, and shows it in
+/// the file manager. Not opened itself: Windows runs a `.js` file it is asked
+/// to open, rather than showing it.
+#[tauri::command]
+pub fn decoders_new(app: AppHandle, folder: State<DecodersFolder>) -> Result<String, String> {
+    let (name, path) = (1..1000)
+        .map(|number| {
+            let name = if number == 1 {
+                "my-decoder".to_string()
+            } else {
+                format!("my-decoder-{number}")
+            };
+            let path = folder.path.join(format!("{name}.js"));
+            (name, path)
+        })
+        .find(|(_, path)| !path.exists())
+        .ok_or("there are too many my-decoder files already")?;
+    fs::write(&path, TEMPLATE.replace("NAME", &name))
+        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    let _ = app.opener().reveal_item_in_dir(&path);
+    Ok(path.to_string_lossy().into_owned())
+}
