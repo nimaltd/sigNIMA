@@ -1,0 +1,24 @@
+# A sigNIMA packet description: no code, only what the packet looks like.
+# sigNIMA reads this file again each time it is saved. Put it on the decoder
+# named by `on`, in the Add decoder dialog.
+
+id: NAME
+name: My packet
+description: A packet with a sync byte, a length, a command and a checksum
+on: uart            # uart, spi or i2c: the decoder whose bytes it reads
+# line: miso        # for spi: mosi, the default, or miso
+gap: 3.5 chars      # a pause this long ends a packet: 3.5 chars, 2 ms, 500 us
+# end: [0x0D, 0x0A] # bytes that end a packet, as a line ends
+# endian: big       # numbers of more than one byte: little, the default, or big
+frame:
+  - sync: 0xAA                      # fixed bytes: what comes before them is skipped
+  - len: u8                         # u8 i8 u16 i16 u24 u32 i32, le or be; f32 f64
+  - cmd:
+      type: u8
+      names: { 1: READ, 2: WRITE }  # a name for a value
+  - flags:
+      type: u8
+      bits: { 7: busy, 3-0: channel }  # bit fields
+  - data: { bytes: len }            # bytes: a number, a field before it, or rest
+  - crc: { type: crc16-modbus, over: [len, cmd, flags, data] }
+  # CRCs: crc8 crc8-maxim crc16-modbus crc16-ccitt crc16-xmodem crc32 sum8 xor8

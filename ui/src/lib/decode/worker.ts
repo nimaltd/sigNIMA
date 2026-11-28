@@ -5,10 +5,12 @@
 /// <reference lib="webworker" />
 
 import { type Decoder, type Output, type Signal, problemOf, run } from "./engine";
-import type { RunRequest, InspectRequest, Inspected, UseResult } from "./messages";
+import { type InspectRequest, type Inspected, type RunRequest, type UseResult, kindOf } from "./messages";
+import { describe, packetDecoder } from "./packet";
 
-/** A decoder's code as a module, through a Blob URL, as a file the user wrote is loaded. */
-async function load(code: string): Promise<Decoder> {
+/** A decoder from its file: a packet description read, or JavaScript loaded as a module, through a Blob URL. */
+async function load(code: string, file: string): Promise<Decoder> {
+  if (kindOf(file) === "packet") return packetDecoder(describe(code, file));
   const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
   try {
     const module = await import(/* @vite-ignore */ url);
@@ -29,7 +31,7 @@ async function inspect(request: InspectRequest): Promise<Inspected[]> {
   const out: Inspected[] = [];
   for (const file of request.files) {
     try {
-      const decoder = await load(file.code);
+      const decoder = await load(file.code, file.file);
       const problem = problemOf(decoder);
       if (problem) {
         out.push({ key: file.key, problem });
@@ -61,7 +63,7 @@ async function decode(request: RunRequest): Promise<UseResult[]> {
   const outputs: Output[][] = [];
   for (const use of request.uses) {
     try {
-      const decoder = await load(use.code);
+      const decoder = await load(use.code, use.file);
       const signals: Record<string, Signal> = {};
       for (const [pin, channel] of Object.entries(use.pins)) {
         const data = request.signals[channel];

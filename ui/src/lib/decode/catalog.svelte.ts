@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import i2c from "../../decoders/i2c.js?raw";
+import modbus from "../../decoders/modbus-rtu.yaml?raw";
 import spi from "../../decoders/spi.js?raw";
 import uart from "../../decoders/uart.js?raw";
 import type { DecoderInfo, Inspected } from "./messages";
@@ -13,6 +14,7 @@ const BUILT_IN = [
   { file: "uart.js", code: uart },
   { file: "spi.js", code: spi },
   { file: "i2c.js", code: i2c },
+  { file: "modbus-rtu.yaml", code: modbus },
 ];
 
 export type DecoderMeta = DecoderInfo & {
@@ -30,7 +32,7 @@ export type Broken = { file: string; problem: string };
 type FolderFile = { file: string; path: string; text: string };
 
 /** Asks a Worker of its own what each file is, and stops it after `seconds`. */
-export function inspect(files: { key: string; code: string }[], seconds = 10): Promise<Inspected[]> {
+export function inspect(files: { key: string; code: string; file: string }[], seconds = 10): Promise<Inspected[]> {
   return new Promise((resolve) => {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     const timer = setTimeout(() => {
@@ -88,7 +90,7 @@ class Catalog {
       ...BUILT_IN.map((entry) => ({ ...entry, builtIn: true })),
       ...folderFiles.map((entry) => ({ file: entry.file, code: entry.text, builtIn: false })),
     ];
-    const inspected = await inspect(all.map((entry, index) => ({ key: String(index), code: entry.code })));
+    const inspected = await inspect(all.map((entry, index) => ({ key: String(index), code: entry.code, file: entry.file })));
     const decoders: DecoderMeta[] = [];
     const broken: Broken[] = [];
     inspected.forEach((result, index) => {

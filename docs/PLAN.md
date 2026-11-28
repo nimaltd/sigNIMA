@@ -325,11 +325,12 @@ decoder saved into the folder while a tab waited for it decoded at once.
 
 ### Phase 3: packets in YAML and JSON
 
-- [ ] The packet description: types, lengths, ends, names, bit fields, CRCs
-- [ ] On UART, SPI, I2C and CAN
-- [ ] Modbus RTU as a built-in example in YAML
+- [x] The packet description: types, lengths, ends, names, bit fields, CRCs
+- [x] On UART, SPI and I2C; on CAN once Phase 8 brings the CAN decoder
+- [x] Modbus RTU as a built-in example in YAML
 
-Done when a new packet on UART takes one short file and no code.
+Done when a new packet on UART takes one short file and no code. Done: five lines of
+YAML, saved while the app ran, read the test capture's UART as lines of text.
 
 ### Phase 4: FX2 boards
 

@@ -102,6 +102,7 @@ export class Decoding {
       signals,
       uses: this.uses.map((use) => ({
         code: this.meta(use)?.code ?? "export default null;",
+        file: this.meta(use)?.file ?? "missing.js",
         // Plain copies: a Worker cannot take the window's reactive objects.
         pins: $state.snapshot(use.channels),
         options: $state.snapshot(use.options),

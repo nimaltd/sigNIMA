@@ -45,6 +45,8 @@ export default {
         const { at, pins, matched } = yield waits;
         if (hasCs && matched[1] && !matched[0]) {
           if (count > 0) s.put(first, at, "errors", `${count} of ${bits} bits before CS went away`);
+          // A decoder on top, such as a packet description, ends its packet here.
+          s.out(at, at, { release: true });
           break;
         }
         if (count === 0) first = at;

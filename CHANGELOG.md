@@ -44,5 +44,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Decode > New decoder writes a decoder to start from in the folder, and Decode >
   Open decoders folder opens it.
 - Decoders run in a Worker of their own, stopped after 30 seconds.
+- Packets in YAML or JSON: a `.yaml`, `.yml` or `.json` file in the decoders folder
+  says what a packet on a UART, SPI or I2C looks like, with no code: fixed bytes to
+  find it by, numbers of 1 to 4 bytes in either order, floats, bytes and text of a
+  fixed length, a length from another field, or the rest, names for values, bit
+  fields, and a CRC-8, CRC-16 (Modbus, CCITT, XMODEM), CRC-32, sum or XOR. A packet
+  ends with a pause, end bytes, a released chip select or an I2C stop. Five lines
+  of YAML turn a UART's text into lines.
+- Modbus RTU, built in, as such a description.
+- Decode > New packet description writes one to start from.
 
 [Unreleased]: https://github.com/nimaltd/sigNIMA/commits/main

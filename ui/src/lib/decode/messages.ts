@@ -14,7 +14,15 @@ export type DecoderInfo = {
   on?: string;
 };
 
-export type InspectRequest = { kind: "inspect"; files: { key: string; code: string }[] };
+/** What a decoder file is: JavaScript, or a packet description in YAML or JSON. */
+export type FileKind = "js" | "packet";
+
+/** The kind of a decoder file, by its name. */
+export function kindOf(file: string): FileKind {
+  return /\.(ya?ml|json)$/i.test(file) ? "packet" : "js";
+}
+
+export type InspectRequest = { kind: "inspect"; files: { key: string; code: string; file: string }[] };
 
 /** A file read as a decoder, or why it is not one. */
 export type Inspected = { key: string; meta?: DecoderInfo; problem?: string };
@@ -28,6 +36,8 @@ export type RunRequest = {
   /** In order: a decoder on top comes after the one it is on. */
   uses: {
     code: string;
+    /** The file's name: what kind of decoder it is, and the id of a description without one. */
+    file: string;
     pins: Record<string, number>;
     options: Record<string, unknown>;
     /** The place in `uses` of the decoder this one is on. */

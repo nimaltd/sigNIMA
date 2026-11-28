@@ -1,5 +1,10 @@
 # Writing a decoder
 
+Most protocols are bytes on a UART, SPI or I2C: for those, a few lines of YAML
+or JSON say what a packet looks like, with no code. See
+[Packets in YAML or JSON](#packets-in-yaml-or-json). For anything else, a
+decoder is one JavaScript file.
+
 A decoder is one JavaScript file in the decoders folder,
 `Documents/sigNIMA/decoders`. sigNIMA reads the folder again each time a file
 in it changes: save the file, and the tabs that use the decoder decode again,
@@ -84,9 +89,71 @@ export default {
 };
 ```
 
+## Packets in YAML or JSON
+
+A `.yaml`, `.yml` or `.json` file in the folder describes a packet, and sits on
+the decoder named by `on`. Decode > New packet description writes one to start
+from. Modbus RTU is built in this way: see
+[modbus-rtu.yaml](../ui/src/decoders/modbus-rtu.yaml).
+
+```yaml
+name: My sensor packet
+on: uart                 # uart, spi or i2c
+gap: 3.5 chars           # a pause this long ends a packet
+frame:
+  - sync: 0xAA
+  - len: u8
+  - cmd: { type: u8, names: { 1: READ, 2: WRITE } }
+  - flags: { type: u8, bits: { 7: busy, 3-0: channel } }
+  - data: { bytes: len }
+  - crc: { type: crc16-modbus, over: [len, cmd, data] }
+```
+
+Five lines are enough for a line of text on a UART:
+
+```yaml
+name: Lines
+on: uart
+end: [0x0D, 0x0A]
+frame:
+  - line: text
+```
+
+At the top:
+
+- `name`, and `id`, a word, which is the file's name when it is left out.
+- `on`: `uart`, `spi` or `i2c`. On SPI, `line: mosi` (the default) or
+  `line: miso` picks the bytes; a released chip select ends a packet. On I2C,
+  each transaction is a packet, and the address is not one of its bytes.
+- `gap`: a pause that ends a packet: `3.5 chars`, in the bytes' own length, or
+  `2 ms`, `500 us`.
+- `end`: bytes that end a packet, such as `[0x0D, 0x0A]`. They are not part of
+  its fields.
+- `endian`: `little`, the default, or `big`, for numbers of more than one byte.
+
+Each item of `frame` is a name and what it is:
+
+- A byte or a list of bytes, `0xAA` or `[0x55, 0xAA]`: fixed bytes. When the
+  packet starts with them, what comes before them is skipped.
+- `u8`, `i8`, `u16`, `i16`, `u24`, `u32`, `i32`, each with `le` or `be` to say
+  its byte order, and `f32`, `f64`. With `names:` a value shows by its name,
+  with `bits:` as bit fields, `7: busy` or `3-0: channel`, and with
+  `show: hex` in hex.
+- `bytes` and `text`: `{ bytes: 4 }`, `{ bytes: len }` from a field before it,
+  or `{ bytes: rest }`, the rest of the packet but the fields after it, which
+  must have fixed sizes. `{ type: text, until: 0x00 }` ends at a byte.
+- A CRC: `crc8`, `crc8-maxim`, `crc16-modbus`, `crc16-ccitt`, `crc16-xmodem`,
+  `crc32`, `sum8` or `xor8`, over the fields in `over`, or over every field
+  before it. Each reads its value in its usual byte order, which `endian`
+  changes. A wrong one shows in the Errors row.
+
+What a packet holds shows in its Packets row, each field in Fields, and what
+went wrong in Errors. A decoder on top of it gets `{ packet, values }`.
+
 ## When something goes wrong
 
-A file that is not a decoder is listed in the Add decoder dialog with why. A
+A file that is not a decoder is listed in the Add decoder dialog with why: for
+a packet description, with the line YAML found a mistake on. A
 decoder that throws stops, and its message shows on its chip above the
 waveforms. A tab's decoders run in a Worker of their own, away from the
 window, and are stopped after 30 seconds. They cannot reach your files or the

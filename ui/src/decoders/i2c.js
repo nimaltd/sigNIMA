@@ -23,6 +23,7 @@ export default {
     let again = false;
     for (;;) {
       s.put(at, at + 1, "control", again ? "Repeated start" : "Start");
+      s.out(at, at, { kind: "start" });
       let byte = 0;
       let count = 0;
       let first = 0;
@@ -36,6 +37,7 @@ export default {
           again = matched[1];
           if (matched[2]) {
             s.put(now, now + 1, "control", "Stop");
+            s.out(now, now, { kind: "stop" });
             ({ at } = yield START);
           }
           break;

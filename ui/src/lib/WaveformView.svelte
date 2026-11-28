@@ -492,9 +492,13 @@
         <span class="chip" class:bad={!meta || found?.problem} style:--chip={DECODER_COLORS[index % DECODER_COLORS.length]}>
           <button class="chip-name" title={found?.problem ?? "Change it"} onclick={() => ondecoder(index)}>
             {meta?.name ?? use.id}:
-            {Object.entries(use.channels)
-              .map(([pin, channel]) => `${meta?.channels.concat(meta.optional).find((item) => item.id === pin)?.name ?? pin}=${capture.info?.channels[channel] ?? channel}`)
-              .join(" ")}
+            {#if use.on !== undefined}
+              on {tab.decoding.meta(tab.decoding.uses[use.on])?.name ?? tab.decoding.uses[use.on]?.id ?? "?"}
+            {:else}
+              {Object.entries(use.channels)
+                .map(([pin, channel]) => `${meta?.channels.concat(meta.optional).find((item) => item.id === pin)?.name ?? pin}=${capture.info?.channels[channel] ?? channel}`)
+                .join(" ")}
+            {/if}
             {#if found?.problem}<span class="chip-problem">{found.problem}</span>{/if}
           </button>
           <button class="chip-x" title="Take it away" aria-label="Take {meta?.name ?? use.id} away" onclick={() => removeDecoder(index)}>×</button>

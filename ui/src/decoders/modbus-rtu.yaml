@@ -1,0 +1,39 @@
+# Modbus RTU, built into sigNIMA, and written as any packet description in the
+# decoders folder is: put it on a UART decoder. A frame ends after 3.5
+# characters of silence; its last two bytes are a CRC-16 in Modbus's order.
+
+id: modbus-rtu
+name: Modbus RTU
+description: Modbus RTU frames on a UART, split by 3.5 characters of silence
+on: uart
+gap: 3.5 chars
+frame:
+  - address: u8
+  - function:
+      type: u8
+      names:
+        1: Read coils
+        2: Read discrete inputs
+        3: Read holding registers
+        4: Read input registers
+        5: Write single coil
+        6: Write single register
+        7: Read exception status
+        8: Diagnostics
+        11: Get comm event counter
+        15: Write multiple coils
+        16: Write multiple registers
+        17: Report server ID
+        22: Mask write register
+        23: Read/write multiple registers
+        43: Encapsulated interface
+        0x81: Exception to 1
+        0x82: Exception to 2
+        0x83: Exception to 3
+        0x84: Exception to 4
+        0x85: Exception to 5
+        0x86: Exception to 6
+        0x8F: Exception to 15
+        0x90: Exception to 16
+  - data: { bytes: rest }
+  - crc: { type: crc16-modbus, over: [address, function, data] }

@@ -10,8 +10,12 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-/// What a new decoder starts from.
+/// What a new decoder starts from: JavaScript, or a packet description.
 const TEMPLATE: &str = include_str!("decoder_template.js");
+const PACKET_TEMPLATE: &str = include_str!("packet_template.yaml");
+
+/// The files the folder's decoders are in: JavaScript, and packet descriptions in YAML or JSON.
+const EXTENSIONS: [&str; 4] = ["js", "yaml", "yml", "json"];
 
 /// The largest decoder file read: anything bigger is not a decoder.
 const LARGEST: u64 = 1024 * 1024;
@@ -78,11 +82,13 @@ pub fn decoders_list(folder: State<DecodersFolder>) -> Result<Vec<DecoderFile>, 
         .flatten()
         .filter(|entry| {
             let path = entry.path();
-            path.extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("js"))
-                && entry
-                    .metadata()
-                    .is_ok_and(|meta| meta.is_file() && meta.len() <= LARGEST)
+            path.extension().is_some_and(|extension| {
+                EXTENSIONS
+                    .iter()
+                    .any(|known| extension.eq_ignore_ascii_case(known))
+            }) && entry
+                .metadata()
+                .is_ok_and(|meta| meta.is_file() && meta.len() <= LARGEST)
         })
         .filter_map(|entry| {
             let path = entry.path();
@@ -106,23 +112,33 @@ pub fn decoders_open_folder(app: AppHandle, folder: State<DecodersFolder>) -> Re
 }
 
 /// Writes a new decoder to start from, under a name not taken, and shows it in
-/// the file manager. Not opened itself: Windows runs a `.js` file it is asked
-/// to open, rather than showing it.
+/// the file manager: JavaScript, or with `packet`, a packet description in
+/// YAML. Not opened itself: Windows runs a `.js` file it is asked to open,
+/// rather than showing it.
 #[tauri::command]
-pub fn decoders_new(app: AppHandle, folder: State<DecodersFolder>) -> Result<String, String> {
+pub fn decoders_new(
+    app: AppHandle,
+    folder: State<DecodersFolder>,
+    packet: Option<bool>,
+) -> Result<String, String> {
+    let (stem, extension, template) = if packet.unwrap_or(false) {
+        ("my-packet", "yaml", PACKET_TEMPLATE)
+    } else {
+        ("my-decoder", "js", TEMPLATE)
+    };
     let (name, path) = (1..1000)
         .map(|number| {
             let name = if number == 1 {
-                "my-decoder".to_string()
+                stem.to_string()
             } else {
-                format!("my-decoder-{number}")
+                format!("{stem}-{number}")
             };
-            let path = folder.path.join(format!("{name}.js"));
+            let path = folder.path.join(format!("{name}.{extension}"));
             (name, path)
         })
         .find(|(_, path)| !path.exists())
-        .ok_or("there are too many my-decoder files already")?;
-    fs::write(&path, TEMPLATE.replace("NAME", &name))
+        .ok_or(format!("there are too many {stem} files already"))?;
+    fs::write(&path, template.replace("NAME", &name))
         .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     let _ = app.opener().reveal_item_in_dir(&path);
     Ok(path.to_string_lossy().into_owned())

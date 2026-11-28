@@ -215,6 +215,7 @@ export function buildMenus(app: AppActions): Menu[] {
         null,
         { label: "Open decoders folder", run: () => void invoke("decoders_open_folder") },
         { label: "New decoder...", run: () => void invoke("decoders_new") },
+        { label: "New packet description...", run: () => void invoke("decoders_new", { packet: true }) },
       ],
     },
     {

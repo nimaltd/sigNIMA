@@ -200,7 +200,8 @@
   <p class="dlg-hint">
     Your own decoders go in <span class="mono">{catalog.folder}</span>, and show here as soon as they are saved.
     <button class="link" onclick={() => void invoke("decoders_open_folder")}>Open the folder</button> ·
-    <button class="link" onclick={() => void invoke("decoders_new")}>New decoder</button>
+    <button class="link" onclick={() => void invoke("decoders_new")}>New decoder</button> ·
+    <button class="link" onclick={() => void invoke("decoders_new", { packet: true })}>New packet description</button>
   </p>
 
   {#if error}
