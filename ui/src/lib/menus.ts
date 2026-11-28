@@ -1,0 +1,238 @@
+// What is in the menu bar. Items for later phases of the roadmap are listed
+// already, greyed out with their phase, so the menus show where the app is going.
+
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { NEW_TABS, type TabKind } from "./new-tab";
+import type { Command } from "./palette";
+import { GITHUB, PLAN } from "./roadmap";
+import {
+  FONT_SIZE_DEFAULT,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  MENU_FONT_SIZE_DEFAULT,
+  MENU_FONT_SIZE_MAX,
+  MENU_FONT_SIZE_MIN,
+  settings,
+  updateSettings,
+  type ThemeChoice,
+} from "./settings.svelte";
+import { isMac, keys, matches } from "./shortcuts";
+import { activeTab, closeTab, showTab, tabs, view } from "./tabs.svelte";
+
+export type Item = {
+  label: string;
+  shortcut?: string;
+  /** Shown on the right where a shortcut would be. */
+  hint?: string;
+  /** The roadmap phase that brings this item. Until then it is greyed out. */
+  phase?: number;
+  enabled?: () => boolean;
+  checked?: () => boolean;
+  run?: () => void;
+};
+
+/** A menu's items, with `null` for a separator line and a string for a heading over the items after it. */
+export type Menu = { title: string; items: (Item | string | null)[] };
+
+/** What the menus ask of the app around them. */
+export type AppActions = {
+  about(): void;
+  exit(): void;
+  /** Opens a new capture or capture file tab. */
+  newTab(kind: TabKind): void;
+  /** Opens the app's settings. */
+  settings(): void;
+  /** Opens the command palette. */
+  commandPalette(): void;
+  /** Looks on GitHub for a newer sigNIMA, and says what it found. */
+  checkUpdates(): void;
+};
+
+export function buildMenus(app: AppActions): Menu[] {
+  const theme = (label: string, choice: ThemeChoice): Item => ({
+    label,
+    checked: () => settings.theme === choice,
+    run: () => updateSettings({ theme: choice }),
+  });
+  const textSize = (size: number) =>
+    updateSettings({ font_size: Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, size)) });
+  const menuTextSize = (size: number) =>
+    updateSettings({ menu_font_size: Math.min(MENU_FONT_SIZE_MAX, Math.max(MENU_FONT_SIZE_MIN, size)) });
+
+  const hasTab = () => activeTab() !== undefined;
+  const hasTabs = () => tabs.length > 1;
+  /** An item a later phase brings: listed, greyed out, with its phase. */
+  const later = (label: string, phase: number, shortcut?: string): Item => ({ label, phase, shortcut });
+
+  return [
+    {
+      title: "File",
+      items: [
+        // The same as the + button's menu. A tab says what it will do until its phase is built.
+        "New tab",
+        ...NEW_TABS.map(({ kind, label, shortcut }) => ({ label, shortcut, run: () => app.newTab(kind) })),
+        null,
+        later("Save capture as...", 1, keys("Ctrl+S", "Cmd+S")),
+        later("Export decoded list...", 2),
+        null,
+        {
+          label: "Close tab",
+          shortcut: keys("Ctrl+Shift+W", "Cmd+W"),
+          enabled: hasTab,
+          run: () => {
+            const tab = activeTab();
+            if (tab) closeTab(tab);
+          },
+        },
+        null,
+        { label: "Settings...", shortcut: keys("Ctrl+,", "Cmd+,"), run: app.settings },
+        null,
+        isMac ? { label: "Quit sigNIMA", shortcut: "Cmd+Q", run: app.exit } : { label: "Exit", run: app.exit },
+      ],
+    },
+    {
+      title: "Edit",
+      items: [
+        { label: "Copy", shortcut: keys("Ctrl+C", "Cmd+C"), run: () => document.execCommand("copy") },
+        null,
+        later("Find in decoded...", 2, keys("Ctrl+Shift+F", "Cmd+F")),
+      ],
+    },
+    {
+      title: "View",
+      items: [
+        {
+          label: "Command palette...",
+          shortcut: keys("Ctrl+Shift+P", "Cmd+Shift+P"),
+          run: app.commandPalette,
+        },
+        null,
+        "Waveforms",
+        later("Zoom in", 1),
+        later("Zoom out", 1),
+        later("Zoom to fit", 1),
+        later("Decoded list", 2),
+        null,
+        {
+          label: "Next tab",
+          shortcut: "Ctrl+Tab",
+          enabled: hasTabs,
+          run: () => showTab(view.active + 1),
+        },
+        {
+          label: "Previous tab",
+          shortcut: "Ctrl+Shift+Tab",
+          enabled: hasTabs,
+          run: () => showTab(view.active - 1),
+        },
+        null,
+        {
+          label: "Bigger text",
+          shortcut: keys("Ctrl+=", "Cmd+="),
+          run: () => textSize(settings.font_size + 1),
+        },
+        {
+          label: "Smaller text",
+          shortcut: keys("Ctrl+-", "Cmd+-"),
+          run: () => textSize(settings.font_size - 1),
+        },
+        {
+          label: "Normal text size",
+          shortcut: keys("Ctrl+0", "Cmd+0"),
+          run: () => textSize(FONT_SIZE_DEFAULT),
+        },
+        null,
+        { label: "Bigger menu text", run: () => menuTextSize(settings.menu_font_size + 1) },
+        { label: "Smaller menu text", run: () => menuTextSize(settings.menu_font_size - 1) },
+        { label: "Normal menu text size", run: () => menuTextSize(MENU_FONT_SIZE_DEFAULT) },
+        null,
+        theme("System theme", "system"),
+        theme("Dark theme", "dark"),
+        theme("Light theme", "light"),
+      ],
+    },
+    {
+      title: "Capture",
+      items: [
+        later("Run", 4, "F5"),
+        later("Run again and again", 7),
+        later("Stop", 4, "Shift+F5"),
+        null,
+        later("Analyzers...", 4),
+        later("Trigger...", 7),
+      ],
+    },
+    {
+      title: "Decode",
+      items: [
+        later("Add decoder...", 2),
+        null,
+        later("Open decoders folder", 2),
+        later("New decoder...", 2),
+      ],
+    },
+    {
+      title: "Help",
+      items: [
+        { label: "The plan", run: () => void openUrl(PLAN) },
+        { label: "sigNIMA on GitHub", run: () => void openUrl(GITHUB) },
+        { label: "Report a bug...", run: () => void openUrl(`${GITHUB}/issues/new`) },
+        { label: "Check for updates...", run: app.checkUpdates },
+        null,
+        { label: "About sigNIMA", run: app.about },
+      ],
+    },
+  ];
+}
+
+/**
+ * Every menu item that can be used now, as commands for the palette: the
+ * palette's own item and the items of later phases left out.
+ */
+export function menuCommands(menus: Menu[]): Command[] {
+  const commands: Command[] = [];
+  for (const menu of menus) {
+    // Items under a heading are named with it: "New tab: Capture".
+    let heading = "";
+    for (const item of menu.items) {
+      if (typeof item === "string" || item === null) {
+        heading = item ?? "";
+      } else if (isEnabled(item) && item.run && !item.label.startsWith("Command palette")) {
+        commands.push({
+          label: `${heading ? `${heading}: ` : ""}${item.label.replace(/\.\.\.$/, "")}`,
+          group: menu.title,
+          shortcut: item.shortcut,
+          checked: item.checked?.() ?? false,
+          run: item.run,
+        });
+      }
+    }
+  }
+  return commands;
+}
+
+/** Whether an item can be used right now. */
+export function isEnabled(item: Item): boolean {
+  return item.phase === undefined && item.run !== undefined && (item.enabled?.() ?? true);
+}
+
+/** The item whose shortcut this key press is, if any. */
+export function itemForKey(menus: Menu[], event: KeyboardEvent): Item | null {
+  for (const menu of menus) {
+    for (const item of menu.items) {
+      if (item && typeof item !== "string" && item.shortcut && matches(item.shortcut, event)) {
+        return item;
+      }
+    }
+  }
+  return null;
+}
+
+/** Alt+F opens File, Alt+E opens Edit and so on; not on macOS, where Option types characters. */
+export function menuForAltKey(menus: Menu[], event: KeyboardEvent): number | null {
+  if (isMac || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return null;
+  }
+  const index = menus.findIndex((menu) => event.code === `Key${menu.title[0]}`);
+  return index >= 0 ? index : null;
+}

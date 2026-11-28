@@ -1,0 +1,11 @@
+//! Everything in sigNIMA that does not draw on the screen.
+//!
+//! The devices, capture files, sample data, config and decoders' data live
+//! here, apart from the window, so they can be tested on their own.
+
+pub mod settings;
+mod tomlfile;
+pub mod workspace;
+
+/// The version of sigNIMA, from the workspace's `Cargo.toml`.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

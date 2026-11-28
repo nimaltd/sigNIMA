@@ -281,14 +281,19 @@ of analyzer, the FX2 first; protocols easy to add, from a folder.
 ### Phase 0: skeleton
 
 - [x] Plan
-- [ ] README, LICENSE.md, NOTICE, CHANGELOG, CONTRIBUTING
-- [ ] Rust workspace with `signima-core` and the Tauri app
-- [ ] The other apps' window, menus, tabs, status bar, command palette, themes, fonts
-  and the two text sizes
-- [ ] The Welcome tab with the logo, the devices found and the Donate card
-- [ ] `settings.toml` and `workspace.toml`, saved on every change
-- [ ] CI on Windows, Linux and macOS, and the release workflow
-- [ ] The name checked on crates.io, npm and the AUR
+- [x] README, LICENSE.md, NOTICE, CHANGELOG, CONTRIBUTING
+- [x] Rust workspace with `signima-core` and the Tauri app
+- [x] The other apps' window, menus, tabs, status bar, command palette, themes, fonts
+  and the two text sizes, from bleNIMA's copy of them
+- [x] The Welcome tab with the logo, the phase, what sigNIMA will capture and decode,
+  and the Donate card (the devices found come with Phase 4)
+- [x] New tab: Capture and Open capture file; until its phase is built, a tab says
+  what it will do and when it comes
+- [x] `settings.toml` and `workspace.toml`, saved on every change
+- [ ] CI on Windows, Linux and macOS, and the release workflow: written, not run on
+  GitHub yet
+- [x] The name checked: nothing called signima on crates.io, npm or the AUR
+  (November 2026)
 
 Done when the installers from CI open the same window on all three OSes.
 
