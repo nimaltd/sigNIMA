@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { BAUDS, type Found, LENGTHS, SUMP_LENGTHS, analyzers, scanAnalyzers, triggerOf } from "./analyzers.svelte";
+  import { BAUDS, type Found, LENGTHS, SUMP_LENGTHS, analyzers, ratesOf, scanAnalyzers, triggerOf } from "./analyzers.svelte";
   import WaveformView from "./WaveformView.svelte";
   import { type Tab, changed } from "./tabs.svelte";
   import { formatCount, formatFrequency, formatTime } from "./waveform";
@@ -8,7 +8,7 @@
   // A capture tab: which analyzer, how fast, how long, Run and Stop, and how it
   // goes; once a run is done, its waveforms and decoders, as a file's are. A SUMP
   // analyzer also takes a baud rate and a trigger, and its length is in samples,
-  // as many as its memory holds.
+  // as many as its memory holds. A device sigrok-cli found has rates of its own.
   let {
     tab,
     active,
@@ -21,9 +21,11 @@
 
   const found = $derived(analyzers.found.find((analyzer) => analyzer.id === tab.device));
   /** The kind of the analyzer chosen, even while it is not plugged in. */
-  const kind: Found["kind"] = $derived(found?.kind ?? (tab.device.startsWith("sump:") ? "sump" : "fx2"));
-  const rates = $derived(analyzers.rates[kind]);
-  const rate = $derived(tab.sampleRate || defaultRate(kind));
+  const kind: Found["kind"] = $derived(
+    found?.kind ?? (tab.device.startsWith("sump:") ? "sump" : tab.device.startsWith("sigrok:") ? "sigrok" : "fx2"),
+  );
+  const rates = $derived(ratesOf(kind, found));
+  const rate = $derived(tab.sampleRate || defaultRate(kind, rates));
   /** The length chosen, in seconds; 0 runs until stopped. */
   const seconds = $derived(tab.samples === 0 ? 0 : tab.samples / rate);
   const trigger = $derived(triggerOf(tab.trigger));
@@ -33,28 +35,39 @@
     else pickFirst();
   });
 
-  function defaultRate(of: Found["kind"]): number {
-    return of === "sump" ? 1_000_000 : 24_000_000;
+  /** The rate a tab starts at: an FX2 board's fastest, 1 MHz for SUMP, and for sigrok-cli the device's fastest to 10 MHz. */
+  function defaultRate(of: Found["kind"], list: number[]): number {
+    if (of === "sump") return 1_000_000;
+    if (of === "fx2") return 24_000_000;
+    return list.filter((value) => value <= 10_000_000).at(-1) ?? list[0] ?? 1_000_000;
   }
 
-  /** A rate and length that suit an analyzer of a kind: a second at 24 MHz for an FX2 board, 4096 samples at 1 MHz for SUMP. */
+  /**
+   * A rate and length that suit an analyzer of a kind: a second at 24 MHz for an FX2 board, a second at its
+   * fastest to 10 MHz for sigrok-cli, 4096 samples at 1 MHz for SUMP.
+   */
   function suit(of: Found["kind"]) {
-    const list = analyzers.rates[of];
+    const list = rates;
     const fits = tab.sampleRate > 0 && (list.length === 0 || list.includes(tab.sampleRate));
     if (of === "sump") {
-      if (!fits) tab.sampleRate = defaultRate(of);
+      if (!fits) tab.sampleRate = defaultRate(of, list);
       if (!SUMP_LENGTHS.includes(tab.samples)) tab.samples = 4096;
     } else if (!fits || !LENGTHS.includes(tab.samples / tab.sampleRate)) {
       // SUMP's count of samples is no length in seconds.
-      tab.sampleRate = defaultRate(of);
+      tab.sampleRate = defaultRate(of, list);
       tab.samples = tab.sampleRate;
     }
   }
 
-  /** The first FX2 board, for a tab that has no analyzer yet: a serial port is picked by hand, as nothing says what is on it. */
+  /**
+   * The first FX2 board, or else the first analyzer sigrok-cli found, for a tab that has none yet. A serial port
+   * is picked by hand, as nothing says what is on it, and so is sigrok's demo device.
+   */
   function pickFirst() {
     if (!tab.device) {
-      const board = analyzers.found.find((analyzer) => analyzer.kind === "fx2");
+      const board =
+        analyzers.found.find((analyzer) => analyzer.kind === "fx2") ??
+        analyzers.found.find((analyzer) => analyzer.kind === "sigrok" && !analyzer.id.startsWith("sigrok:demo"));
       if (board) tab.device = board.id;
     }
     if (!tab.sampleRate) suit(kind);
@@ -188,7 +201,7 @@
         class="btn primary"
         title="Capture (F5)"
         disabled={!found}
-        onclick={() => void tab.startCapture(found?.wide ?? false)}
+        onclick={() => void tab.startCapture(found)}
       >
         Run
       </button>
@@ -201,9 +214,9 @@
         {#if progress.lost > 0}· {formatCount(progress.lost)} samples lost: USB could not keep up at this rate{/if}
       {:else if analyzers.problem}
         {analyzers.problem}
-      {:else if analyzers.scanned && !analyzers.found.some((analyzer) => analyzer.kind === "fx2") && !found}
-        No FX2 board plugged in: on Windows it needs the WinUSB driver, which Zadig installs, as for PulseView. A SUMP
-        analyzer is picked by its serial port.
+      {:else if analyzers.scanned && !analyzers.found.some((analyzer) => analyzer.kind !== "sump") && !found}
+        No analyzer found: on Windows an FX2 board needs the WinUSB driver, which Zadig installs, as for PulseView. A
+        SUMP analyzer is picked by its serial port{analyzers.sigrok ? "" : ", and other analyzers need sigrok-cli"}.
       {/if}
     </span>
   </div>
@@ -223,6 +236,16 @@
         A SUMP analyzer, such as an Open Bench Logic Sniffer or a microcontroller board running SUMP firmware, is
         picked by its serial port. Nothing is sent to a port until Run, and the analyzer says what it is before
         anything else.
+      </p>
+      <p class="dim">
+        {#if analyzers.sigrok}
+          Every other analyzer sigrok supports comes through sigrok-cli {analyzers.sigrok.version}, as do its
+          demo device, to try sigNIMA with no analyzer at all.
+        {:else}
+          Every other analyzer sigrok supports, such as DSLogic, Kingst LA and the Raspberry Pi Pico, comes through
+          sigrok-cli, once it is installed: sigNIMA finds it in PATH and where its installer puts it, or where
+          SIGROK_CLI says.
+        {/if}
       </p>
     </div>
   {/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { analyzers, scanAnalyzers } from "./analyzers.svelte";
+  import { SIGROK_DOWNLOADS, analyzers, scanAnalyzers } from "./analyzers.svelte";
   import Donate from "./Donate.svelte";
   import { logo } from "./logo";
   import { NEW_TABS } from "./new-tab";
@@ -31,8 +31,10 @@
     if (!analyzers.scanned) void scanAnalyzers();
   });
 
-  /** The FX2 boards plugged in: a serial port is only a place a SUMP analyzer may be. */
-  const boards = $derived(analyzers.found.filter((found) => found.kind === "fx2"));
+  /** The analyzers plugged in: a serial port is only a place a SUMP analyzer may be, and sigrok's demo is no analyzer. */
+  const boards = $derived(
+    analyzers.found.filter((found) => found.kind === "fx2" || (found.kind === "sigrok" && !found.id.startsWith("sigrok:demo"))),
+  );
 </script>
 
 <div class="welcome">
@@ -67,10 +69,21 @@
     <span>Phase {CURRENT_PHASE + 1}: {phaseName(CURRENT_PHASE + 1)}</span>
     <span class="label">Plugged in</span>
     <span class:dim={boards.length === 0}>
-      {boards.length > 0 ? boards.map((found) => found.name).join(", ") : analyzers.scanned ? "no FX2 board" : "..."}
+      {boards.length > 0 ? boards.map((found) => found.name).join(", ") : analyzers.scanned ? "no analyzer" : "..."}
     </span>
+    <span class="label">sigrok-cli</span>
+    {#if analyzers.sigrok}
+      <span title={analyzers.sigrok.path}>{analyzers.sigrok.version}: every analyzer sigrok supports, through it</span>
+    {:else if analyzers.scanned}
+      <span class="dim">
+        not found: it brings DSLogic, Kingst, the Pico and 200 more.
+        <button class="link" onclick={() => void openUrl(SIGROK_DOWNLOADS)}>Get it</button>
+      </span>
+    {:else}
+      <span class="dim">...</span>
+    {/if}
     <span class="label">Analyzers</span>
-    <span>FX2 boards with fx2lafw, SUMP analyzers on a serial port; sigrok-cli's next</span>
+    <span>FX2 boards with fx2lafw, SUMP analyzers on a serial port, and sigrok-cli's</span>
     <span class="label">Files</span>
     <span>sigrok's .sr, VCD, CSV and Saleae's binary export</span>
     <span class="label">Decoders</span>

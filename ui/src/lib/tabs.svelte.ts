@@ -1,7 +1,7 @@
 // The open tabs, which one is in front, and saving them to workspace.toml.
 
 import { invoke } from "@tauri-apps/api/core";
-import { AnalyzerRun, forgetReports, onReport, triggerOf } from "./analyzers.svelte";
+import { AnalyzerRun, type Found, forgetReports, onReport, triggerOf } from "./analyzers.svelte";
 import { CaptureState } from "./capture.svelte";
 import { type DecoderUse, Decoding } from "./decode/decoding.svelte";
 import { CAPTURE_NAME, type TabKind } from "./new-tab";
@@ -86,8 +86,8 @@ export class Tab {
     }
   }
 
-  /** Starts a capture on the tab's analyzer, with its rate and length. */
-  async startCapture(wide: boolean): Promise<void> {
+  /** Starts a capture on the tab's analyzer, as it was found, with its rate and length. */
+  async startCapture(found: Found | undefined): Promise<void> {
     if (this.kind !== "device" || this.run.running || !this.device) return;
     this.run.running = true;
     this.run.problem = "";
@@ -98,9 +98,10 @@ export class Tab {
         device: this.device,
         rate: this.sampleRate,
         samples: this.samples,
-        channels: wide ? 16 : 8,
+        channels: found?.wide ? 16 : 8,
         baud: this.baud || 115200,
         trigger: triggerOf(this.trigger),
+        names: found?.channels ?? null,
       });
     } catch (error) {
       this.run.running = false;

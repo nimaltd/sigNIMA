@@ -1,5 +1,5 @@
-//! Captures from logic analyzers: FX2 boards with fx2lafw, and SUMP analyzers on
-//! serial ports. Each runs
+//! Captures from logic analyzers: FX2 boards with fx2lafw, SUMP analyzers on
+//! serial ports, and everything sigrok-cli supports, when it is installed. Each runs
 //! on a thread of its own, tells the window how it goes, and, once done, is kept
 //! as any capture is, for the waveforms and the decoders.
 
@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
-use signima_core::{fx2, sump};
+use signima_core::{fx2, sigrok, sump};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::captures::{CaptureInfo, Captures};
@@ -44,18 +44,48 @@ fn firmware_folder(app: &AppHandle) -> PathBuf {
     }
 }
 
-/// An analyzer to offer: an FX2 board found, or a serial port a SUMP analyzer may be on.
+/// An analyzer to offer: an FX2 board found, a serial port a SUMP analyzer may be on, or a device sigrok-cli found.
 #[derive(Clone, Serialize)]
 pub struct Analyzer {
     id: String,
     name: String,
-    /// "fx2" or "sump".
+    /// "fx2", "sump" or "sigrok".
     kind: &'static str,
     wide: bool,
+    /// A sigrok-cli device's logic channels, by name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    channels: Vec<String>,
+    /// The rates a sigrok-cli device takes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rates: Vec<u64>,
 }
 
-/// The FX2 boards plugged in, and every serial port, as a place a SUMP analyzer may be. Nothing is sent to a
-/// port until a capture on it is run.
+/// Whether sigrok-cli is installed, where, and which version.
+#[derive(Clone, Serialize)]
+pub struct SigrokCli {
+    path: String,
+    version: String,
+}
+
+/// sigrok-cli, when it is installed and answers as sigrok-cli.
+#[tauri::command]
+pub async fn sigrok_cli() -> Option<SigrokCli> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let path = sigrok::find()?;
+        let version = sigrok::version(&path).ok()?;
+        Some(SigrokCli {
+            path: path.display().to_string(),
+            version,
+        })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// The FX2 boards plugged in, every serial port, as a place a SUMP analyzer may be, and what sigrok-cli finds.
+/// Nothing is sent to a port until a capture on it is run. sigrok-cli's own fx2lafw boards are left out when
+/// sigNIMA's driver found them already.
 #[tauri::command]
 pub async fn analyzers_scan() -> Result<Vec<Analyzer>, String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -66,8 +96,11 @@ pub async fn analyzers_scan() -> Result<Vec<Analyzer>, String> {
                 name: found.name,
                 kind: "fx2",
                 wide: found.wide,
+                channels: Vec::new(),
+                rates: Vec::new(),
             })
             .collect();
+        let boards = !out.is_empty();
         for port in serialport::available_ports().unwrap_or_default() {
             // Windows names the port in the product too: "STLink Virtual COM Port (COM6)".
             let about = match &port.port_type {
@@ -86,7 +119,25 @@ pub async fn analyzers_scan() -> Result<Vec<Analyzer>, String> {
                 },
                 kind: "sump",
                 wide: false,
+                channels: Vec::new(),
+                rates: Vec::new(),
             });
+        }
+        if let Some(cli) = sigrok::find() {
+            // A scan that fails leaves the others: sigrok-cli is only one way among three.
+            for device in sigrok::scan(&cli).unwrap_or_default() {
+                if boards && device.driver() == "fx2lafw" {
+                    continue;
+                }
+                out.push(Analyzer {
+                    id: format!("sigrok:{}", device.spec),
+                    name: format!("{}, through sigrok-cli", device.name),
+                    kind: "sigrok",
+                    wide: device.channels.len() > 8,
+                    channels: device.channels,
+                    rates: device.rates,
+                });
+            }
         }
         Ok(out)
     })
@@ -124,6 +175,7 @@ pub fn capture_start(
     channels: usize,
     baud: Option<u32>,
     trigger: Option<TriggerArg>,
+    names: Option<Vec<String>>,
 ) -> Result<(), String> {
     let stop = Arc::new(AtomicBool::new(false));
     {
@@ -147,8 +199,24 @@ pub fn capture_start(
                 },
             );
         };
-        let result = match device.strip_prefix("sump:") {
-            Some(port) => serialport::new(port, baud.unwrap_or(115_200))
+        let sump_port = device.strip_prefix("sump:").map(str::to_string);
+        let sigrok_device = device.strip_prefix("sigrok:").map(str::to_string);
+        let result = match (sump_port, sigrok_device) {
+            (_, Some(spec)) => match sigrok::find() {
+                Some(cli) => sigrok::capture(
+                    &cli,
+                    &sigrok::Setup {
+                        device: spec,
+                        rate,
+                        samples,
+                        channels: names.unwrap_or_default(),
+                    },
+                    &stop,
+                    &tell,
+                ),
+                None => Err("sigrok-cli is not installed, or not where sigNIMA looks".into()),
+            },
+            (Some(port), None) => serialport::new(&port, baud.unwrap_or(115_200))
                 .timeout(std::time::Duration::from_millis(100))
                 .open()
                 .map_err(|error| format!("could not open {port}: {error}"))
@@ -163,7 +231,7 @@ pub fn capture_start(
                     };
                     sump::capture(&mut port, &setup, &stop, &tell)
                 }),
-            None => {
+            (None, None) => {
                 let setup = fx2::Setup {
                     device,
                     rate,

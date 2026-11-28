@@ -5,8 +5,24 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { CaptureInfo } from "./capture.svelte";
 
-/** The same fields as `Analyzer` in src-tauri's analyzers.rs: an FX2 board, or a serial port a SUMP analyzer may be on. */
-export type Found = { id: string; name: string; kind: "fx2" | "sump"; wide: boolean };
+/**
+ * The same fields as `Analyzer` in src-tauri's analyzers.rs: an FX2 board, a serial port a SUMP analyzer may be on,
+ * or a device sigrok-cli found, with its logic channels and its rates.
+ */
+export type Found = {
+  id: string;
+  name: string;
+  kind: "fx2" | "sump" | "sigrok";
+  wide: boolean;
+  channels?: string[];
+  rates?: number[];
+};
+
+/** The same fields as `SigrokCli` in src-tauri's analyzers.rs. */
+export type SigrokCli = { path: string; version: string };
+
+/** Where sigrok-cli is to be had, for the analyzers sigNIMA has no driver of its own for. */
+export const SIGROK_DOWNLOADS = "https://sigrok.org/wiki/Downloads";
 
 /** The same fields as `Progress` in signima-core's fx2.rs. */
 export type Progress = { samples: number; edges: number; seconds: number; lost: number; state: string };
@@ -17,14 +33,17 @@ export type Report = { tab: number; progress: Progress; info?: CaptureInfo; prob
 /** The analyzers plugged in, the last time they were looked for. */
 export const analyzers: {
   found: Found[];
-  /** The rates each kind can take. */
-  rates: Record<Found["kind"], number[]>;
+  /** The rates FX2 boards and SUMP analyzers can take; a sigrok-cli device says its own. */
+  rates: Record<"fx2" | "sump", number[]>;
+  /** sigrok-cli, once looked for: null when it is not installed. */
+  sigrok: SigrokCli | null;
   scanning: boolean;
   problem: string;
   scanned: boolean;
 } = $state({
   found: [],
   rates: { fx2: [], sump: [] },
+  sigrok: null,
   scanning: false,
   problem: "",
   scanned: false,
@@ -40,6 +59,7 @@ export async function scanAnalyzers(): Promise<void> {
         sump: await invoke<number[]>("analyzers_rates", { kind: "sump" }),
       };
     }
+    analyzers.sigrok = await invoke<SigrokCli | null>("sigrok_cli");
     analyzers.found = await invoke<Found[]>("analyzers_scan");
     analyzers.problem = "";
   } catch (error) {
@@ -50,7 +70,12 @@ export async function scanAnalyzers(): Promise<void> {
   }
 }
 
-/** The lengths an FX2 capture can have, in seconds; 0 runs until stopped. */
+/** The rates an analyzer can take: its own, for a device sigrok-cli found. */
+export function ratesOf(kind: Found["kind"], found: Found | undefined): number[] {
+  return kind === "sigrok" ? (found?.rates ?? []) : analyzers.rates[kind];
+}
+
+/** The lengths an FX2 or sigrok-cli capture can have, in seconds; 0 runs until stopped. */
 export const LENGTHS = [0.001, 0.01, 0.1, 1, 10, 60, 0];
 
 /** The lengths a SUMP capture can have, in samples: what fits the analyzer's memory, at most. */

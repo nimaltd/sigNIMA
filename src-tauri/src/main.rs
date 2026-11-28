@@ -163,6 +163,7 @@ fn main() {
             captures::capture_edges,
             analyzers::analyzers_scan,
             analyzers::analyzers_rates,
+            analyzers::sigrok_cli,
             analyzers::capture_start,
             analyzers::capture_stop,
             decoders::decoders_folder,

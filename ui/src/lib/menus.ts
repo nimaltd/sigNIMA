@@ -207,7 +207,7 @@ export function buildMenus(app: AppActions): Menu[] {
           enabled: () => activeTab()?.kind === "device" && !activeTab()!.run.running && activeTab()!.device !== "",
           run: () => {
             const tab = activeTab();
-            if (tab) void tab.startCapture(analyzers.found.find((found) => found.id === tab.device)?.wide ?? false);
+            if (tab) void tab.startCapture(analyzers.found.find((found) => found.id === tab.device));
           },
         },
         later("Run again and again", 7),

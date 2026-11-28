@@ -362,10 +362,23 @@ analyzer; a real one is still to be tried.
 
 ### Phase 6: sigrok-cli
 
-- [ ] Find sigrok-cli and its version; scan; capture through it
-- [ ] The devices it brings listed with their names, and what needs it said in the Welcome tab
+- [x] Find sigrok-cli and its version; scan; capture through it. It is not bundled:
+  sigNIMA finds it where `SIGROK_CLI` says, in PATH, or where its installer, Homebrew
+  or PulseView put it. A scan runs `--scan`, then `--show` for each device, for its
+  logic channels and rates; a device that takes any rate in a range is offered 1, 2
+  and 5 steps from 1 kHz. A capture runs it with the rate, the logic channels and
+  `--samples`, or `--continuous` until stopped, reads `-O binary` from its output and
+  turns the samples into edges as they come
+- [x] The devices it brings listed with their names, "through sigrok-cli", and what
+  needs it said in the Welcome tab: its version when found, or the analyzers it brings
+  and where to get it. Its own fx2lafw boards are left out when sigNIMA's driver found
+  them already
+- [x] Tested with sigrok-cli 0.7.2, unpacked from its Windows installer: the scan
+  found its demo device and the FX2 board here, through fx2lafw, in 1.2 s
 
-Done when a device sigNIMA has no driver for captures through sigrok-cli.
+Done when a device sigNIMA has no driver for captures through sigrok-cli. Done: a
+million samples from sigrok-cli's demo device, every channel's edges, and until
+stopped, stopped after a second with what came kept.
 
 ### Phase 7: triggers and long captures
 

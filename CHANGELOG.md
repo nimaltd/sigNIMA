@@ -70,5 +70,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   channel at a level, with a tenth of the capture from before it.
 - The decoders folder is in Documents on Windows, macOS and Linux, outside the app, so
   installing, updating or taking sigNIMA out never touches it.
+- Captures through sigrok-cli, when it is installed: DSLogic, Kingst LA, the Raspberry
+  Pi Pico and every other analyzer sigrok supports, and its demo device, to try
+  sigNIMA with no analyzer at all. sigNIMA finds it in PATH, where its installer puts
+  it, or where `SIGROK_CLI` says. Its devices are listed with the others, with their
+  own logic channels and rates, and a capture tab runs them for a length or until
+  stopped.
+- The Welcome tab says whether sigrok-cli was found, and which version, or what it
+  brings and where to get it.
 
 [Unreleased]: https://github.com/nimaltd/sigNIMA/commits/main

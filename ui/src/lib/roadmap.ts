@@ -5,7 +5,7 @@
 export type Phase = { number: number; name: string };
 
 /** The phase being built now. Everything in a later one is greyed out or says when it comes. */
-export const CURRENT_PHASE = 5;
+export const CURRENT_PHASE = 6;
 
 export const PHASES: Phase[] = [
   { number: 0, name: "Skeleton" },
