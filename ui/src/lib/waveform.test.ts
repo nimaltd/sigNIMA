@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatCount, formatFrequency, formatTick, formatTime, tickStep, ticks } from "./waveform.ts";
+import { firstEndingAfter, formatCount, formatFrequency, formatTick, formatTime, laneBoxes, tickStep, ticks } from "./waveform.ts";
 
 test("times read in the unit that fits them", () => {
   assert.equal(formatTime(0), "0 s");
@@ -41,4 +41,56 @@ test("the ruler steps by 1, 2 and 5", () => {
 test("ticks fall on whole steps inside the range", () => {
   assert.deepEqual(ticks(0.05, 0.31, 0.1), [0.1, 0.2, 0.3]);
   assert.deepEqual(ticks(0, 0.2, 0.1), [0, 0.1, 0.2]);
+});
+
+test("a span is found by where it ends, though it started before", () => {
+  const list = [
+    { start: 0, end: 10 },
+    { start: 10, end: 20 },
+    { start: 20, end: 30 },
+  ];
+  assert.equal(firstEndingAfter(list, 15), 1);
+  assert.equal(firstEndingAfter(list, 20), 2);
+  assert.equal(firstEndingAfter(list, 40), 3);
+});
+
+test("a lane of a million spans in view draws about a box a pixel", () => {
+  const list = Array.from({ length: 1_000_000 }, (_, index) => ({ start: index * 10, end: index * 10 + 8 }));
+  const boxes = laneBoxes(list, 0, 10_000_000, 1000);
+  assert.ok(boxes.length <= 1000, `${boxes.length} boxes`);
+  assert.ok(boxes.length >= 990, `${boxes.length} boxes`);
+  // Each pixel once, in order.
+  boxes.forEach((box, index) => index > 0 && assert.ok(Math.floor(box.x0) > Math.floor(boxes[index - 1].x0)));
+});
+
+test("a wide span that starts in a pixel full of narrow ones is still drawn", () => {
+  const list = [
+    { start: 0, end: 1 },
+    { start: 1, end: 2 },
+    { start: 2, end: 3 },
+    { start: 3, end: 900 },
+    { start: 900, end: 901 },
+  ];
+  const boxes = laneBoxes(list, 0, 1000, 100);
+  assert.deepEqual(
+    boxes.map((box) => box.index),
+    [0, 3, 4],
+  );
+});
+
+test("spans close enough to read are each drawn where they are", () => {
+  const list = [
+    { start: 100, end: 200 },
+    { start: 200, end: 300 },
+    { start: 300, end: 400 },
+  ];
+  const boxes = laneBoxes(list, 150, 350, 200);
+  assert.deepEqual(
+    boxes.map((box) => [box.index, box.x0, box.x1]),
+    [
+      [0, -2, 50],
+      [1, 50, 150],
+      [2, 150, 202],
+    ],
+  );
 });

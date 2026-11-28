@@ -106,3 +106,61 @@ export function ticks(from: number, to: number, step: number): number[] {
   }
   return out;
 }
+
+/** Something found between two samples, as a decoder's lane draws it. */
+export type Span = { start: number; end: number };
+
+/** The first of a list sorted by start that ends after sample `at`. */
+export function firstEndingAfter(list: readonly Span[], at: number): number {
+  // A row's spans seldom overlap: find by start, then step back over the ones still going.
+  let low = firstStartingFrom(list, at);
+  while (low > 0 && list[low - 1].end > at) low--;
+  return low;
+}
+
+/** The first of a list sorted by start that starts at sample `at` or after it. */
+export function firstStartingFrom(list: readonly Span[], at: number): number {
+  let low = 0;
+  let high = list.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (list[middle].start < at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** A box a lane draws: from `x0` to `x1` pixels, for the span at `index` in its list. */
+export type Box = { x0: number; x1: number; index: number };
+
+/**
+ * The boxes a lane draws from sample `from` to `to`, `pixels` wide, for spans sorted by start.
+ * Many in one pixel draw as one box: the rest that start in that pixel are leapt over with a
+ * binary search, so a million spans in view cost about as much as the pixels do.
+ */
+export function laneBoxes(list: readonly Span[], from: number, to: number, pixels: number): Box[] {
+  const boxes: Box[] = [];
+  const scale = pixels / Math.max(to - from, 1e-9);
+  let lastPixel = -Infinity;
+  let at = firstEndingAfter(list, from);
+  while (at < list.length) {
+    const span = list[at];
+    if (span.start > to) break;
+    const x0 = Math.max(-2, (span.start - from) * scale);
+    const x1 = Math.min(pixels + 2, (span.end - from) * scale);
+    const pixel = Math.floor(x0);
+    const narrow = x1 - x0 < 1.5;
+    if (!narrow || pixel !== lastPixel) {
+      boxes.push({ x0, x1, index: at });
+      lastPixel = pixel;
+    }
+    if (narrow) {
+      // Go on from the next pixel, less one: the one before it starts here too, but may reach past it.
+      const next = firstStartingFrom(list, from + (pixel + 1) / scale);
+      at = Math.max(at + 1, next - 1);
+    } else {
+      at++;
+    }
+  }
+  return boxes;
+}

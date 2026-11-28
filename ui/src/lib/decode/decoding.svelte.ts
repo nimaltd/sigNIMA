@@ -148,17 +148,3 @@ function sorted(result: UseResult, missing?: string): Found {
   }
   return { annotations, rows, problem: missing ?? result.problem };
 }
-
-/** The first annotation in a sorted list that ends after `at`. */
-export function firstEndingAfter(list: Annotation[], at: number): number {
-  // Annotations of a row seldom overlap: find by start, then step back over the ones still going.
-  let low = 0;
-  let high = list.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (list[middle].start < at) low = middle + 1;
-    else high = middle;
-  }
-  while (low > 0 && list[low - 1].end > at) low--;
-  return low;
-}

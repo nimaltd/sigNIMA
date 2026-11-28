@@ -4,11 +4,20 @@
   import { settings, unzoomed } from "./settings.svelte";
   import { catalog } from "./decode/catalog.svelte";
   import DecodedList from "./decode/DecodedList.svelte";
-  import { firstEndingAfter } from "./decode/decoding.svelte";
   import type { Annotation } from "./decode/engine";
   import { type Tab, changed } from "./tabs.svelte";
   import { appScheme } from "./theme.svelte";
-  import { CHANNEL_COLORS, CHANNEL_COLORS_LIGHT, formatCount, formatFrequency, formatTick, formatTime, tickStep, ticks } from "./waveform";
+  import {
+    CHANNEL_COLORS,
+    CHANNEL_COLORS_LIGHT,
+    formatCount,
+    formatFrequency,
+    formatTick,
+    formatTime,
+    laneBoxes,
+    tickStep,
+    ticks,
+  } from "./waveform";
 
   // A capture's channels as waveforms: zoomed with the wheel at the pointer, moved by dragging, cursor A placed with a
   // click and B with Shift and a click. The pulse under the pointer is measured.
@@ -79,10 +88,6 @@
     return capture.from + ((x - GUTTER) / traceWidth) * (capture.to - capture.from);
   }
 
-  function xOf(sample: number, from = capture.from, to = capture.to): number {
-    return GUTTER + ((sample - from) / (to - from)) * traceWidth;
-  }
-
   /** Asks Rust for what is in view; one request at a time, and the newest wins. */
   async function fetchView() {
     if (!capture.info || width === 0) return;
@@ -107,32 +112,57 @@
     }
   }
 
+  // Drawing runs on every move of the pointer: what it reads of the reactive state it reads once, into plain
+  // numbers, as each read of a $state costs, and a lane of a million decoded bytes would read it millions of times.
   function draw() {
     if (!canvas || !capture.info) return;
     const ratio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    const pixelsWide = Math.round(width * ratio);
+    const pixelsHigh = Math.round(height * ratio);
+    // A new size clears the canvas and its settings; the same size keeps the buffer, so they are set again here.
+    if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+      canvas.width = pixelsWide;
+      canvas.height = pixelsHigh;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
     const style = getComputedStyle(host);
-    const color = (name: string) => style.getPropertyValue(name).trim();
+    const colors = new Map<string, string>();
+    const color = (name: string) => {
+      let found = colors.get(name);
+      if (found === undefined) {
+        found = style.getPropertyValue(name).trim();
+        colors.set(name, found);
+      }
+      return found;
+    };
     const font = unzoomed(settings.font_size);
+    const info = capture.info;
+    const rate = info.sample_rate;
+    const from = capture.from;
+    const to = capture.to;
+    const span = to - from;
+    const trace = traceWidth;
+    const xOf = (sample: number) => GUTTER + ((sample - from) / span) * trace;
+    const theme = appScheme();
+    const hovered = hover?.channel ?? -1;
+    const rows = rowHeight;
+    const laneRows = laneHeight;
 
     ctx.fillStyle = color("--bg");
     ctx.fillRect(0, 0, width, height);
 
-    const info = capture.info;
-    const rate = info.sample_rate;
-    const span = capture.to - capture.from;
-
     // The ruler, and the grid under it.
     ctx.fillStyle = color("--panel");
     ctx.fillRect(0, 0, width, RULER);
-    const step = tickStep(span / rate / traceWidth, 110);
+    const step = tickStep(span / rate / trace, 110);
     ctx.font = `${Math.round(font * 0.85)}px ${color("--font-mono")}`;
     ctx.textBaseline = "middle";
-    for (const second of ticks(capture.from / rate, capture.to / rate, step)) {
+    for (const second of ticks(from / rate, to / rate, step)) {
       const x = Math.round(xOf(second * rate)) + 0.5;
       ctx.strokeStyle = color("--border");
       ctx.beginPath();
@@ -149,35 +179,36 @@
     }
 
     // The channels.
+    const wires = theme === "light" ? CHANNEL_COLORS_LIGHT : CHANNEL_COLORS;
     info.channels.forEach((name, index) => {
-      const top = RULER + index * rowHeight;
+      const top = RULER + index * rows;
       if (top > height) return;
-      const high = top + rowHeight * 0.22;
-      const low = top + rowHeight * 0.78;
-      const wires = appScheme() === "light" ? CHANNEL_COLORS_LIGHT : CHANNEL_COLORS;
+      const high = top + rows * 0.22;
+      const low = top + rows * 0.78;
       const wire = wires[index % wires.length];
 
-      if (hover?.channel === index) {
+      if (hovered === index) {
         ctx.fillStyle = color("--hover");
-        ctx.fillRect(0, top, width, rowHeight);
+        ctx.fillRect(0, top, width, rows);
       }
       ctx.strokeStyle = color("--border");
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(0, top + rowHeight + 0.5);
-      ctx.lineTo(width, top + rowHeight + 0.5);
+      ctx.moveTo(0, top + rows + 0.5);
+      ctx.lineTo(width, top + rows + 0.5);
       ctx.stroke();
 
       ctx.fillStyle = wire;
-      ctx.fillRect(8, top + rowHeight / 2 - 5, 4, 10);
+      ctx.fillRect(8, top + rows / 2 - 5, 4, 10);
       ctx.fillStyle = color("--text");
       ctx.font = `${Math.round(font)}px ${color("--font-mono")}`;
-      ctx.fillText(name.length > 12 ? `${name.slice(0, 11)}…` : name, 18, top + rowHeight / 2);
+      ctx.fillText(name.length > 12 ? `${name.slice(0, 11)}…` : name, 18, top + rows / 2);
 
       const view = views[index];
       if (!view) return;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(GUTTER, top, traceWidth, rowHeight);
+      ctx.rect(GUTTER, top, trace, rows);
       ctx.clip();
       ctx.strokeStyle = wire;
       ctx.fillStyle = wire;
@@ -190,25 +221,28 @@
         ctx.beginPath();
         ctx.moveTo(GUTTER, y(level));
         for (const edge of view.edges) {
-          const x = xOf(edge, capture.from, capture.to);
+          const x = xOf(edge);
           ctx.lineTo(x, y(level));
           level = !level;
           ctx.lineTo(x, y(level));
         }
-        ctx.lineTo(GUTTER + traceWidth, y(level));
+        ctx.lineTo(GUTTER + trace, y(level));
         ctx.stroke();
       } else if (view.columns) {
-        // A pixel a column: a line where it holds a level, a block where it changes.
+        // A pixel a column: a line where it holds a level, a block where it changes. The blocks fill as one path,
+        // and the lines stroke as another.
         const scale = (drawn.to - drawn.from) / span;
-        const shift = ((drawn.from - capture.from) / span) * traceWidth;
+        const shift = ((drawn.from - from) / span) * trace;
+        const columnWidth = Math.max(1, scale);
+        const blocks = new Path2D();
         ctx.beginPath();
         let previous = -1;
-        view.columns.forEach((value, column) => {
+        const columns = view.columns;
+        for (let column = 0; column < columns.length; column++) {
+          const value = columns[column];
           const x = GUTTER + shift + column * scale;
           if (value === 2) {
-            ctx.globalAlpha = 0.55;
-            ctx.fillRect(x, high, Math.max(1, scale), low - high);
-            ctx.globalAlpha = 1;
+            blocks.rect(x, high, columnWidth, low - high);
           } else {
             const level = value === 1;
             if (previous === (level ? 0 : 1)) {
@@ -216,65 +250,67 @@
               ctx.lineTo(x, low);
             }
             ctx.moveTo(x, y(level));
-            ctx.lineTo(x + Math.max(1, scale), y(level));
+            ctx.lineTo(x + columnWidth, y(level));
           }
           previous = value;
-        });
+        }
         ctx.stroke();
+        ctx.globalAlpha = 0.55;
+        ctx.fill(blocks);
+        ctx.globalAlpha = 1;
       }
       ctx.restore();
     });
 
     // What the decoders found, a lane a row, under the channels.
-    const lanesTop = RULER + info.channels.length * rowHeight;
+    const lanesTop = RULER + info.channels.length * rows;
     lanes.forEach((lane, index) => {
-      const top = lanesTop + index * laneHeight;
+      const top = lanesTop + index * laneRows;
       if (top > height) return;
       ctx.strokeStyle = color("--border");
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(0, top + laneHeight + 0.5);
-      ctx.lineTo(width, top + laneHeight + 0.5);
+      ctx.moveTo(0, top + laneRows + 0.5);
+      ctx.lineTo(width, top + laneRows + 0.5);
       ctx.stroke();
       ctx.fillStyle = lane.color;
-      ctx.fillRect(8, top + laneHeight / 2 - 4, 4, 8);
+      ctx.fillRect(8, top + laneRows / 2 - 4, 4, 8);
       ctx.fillStyle = color("--muted");
       ctx.font = `${Math.round(font * 0.85)}px ${color("--font-ui")}`;
-      ctx.fillText(lane.label.length > 16 ? `${lane.label.slice(0, 15)}…` : lane.label, 18, top + laneHeight / 2);
+      ctx.fillText(lane.label.length > 16 ? `${lane.label.slice(0, 15)}…` : lane.label, 18, top + laneRows / 2);
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(GUTTER, top, traceWidth, laneHeight);
+      ctx.rect(GUTTER, top, trace, laneRows);
       ctx.clip();
       ctx.font = `${Math.round(font * 0.85)}px ${color("--font-mono")}`;
       const boxTop = top + 2;
-      const boxHeight = laneHeight - 4;
-      let lastPixel = -Infinity;
-      for (let at = firstEndingAfter(lane.list, capture.from); at < lane.list.length; at++) {
-        const annotation = lane.list[at];
-        if (annotation.start > capture.to) break;
-        const x0 = Math.max(GUTTER - 2, xOf(annotation.start));
-        const x1 = Math.min(width + 2, xOf(annotation.end));
-        // Many in one pixel draw as one.
-        if (x1 - x0 < 1.5 && Math.floor(x0) === lastPixel) continue;
-        lastPixel = Math.floor(x0);
-        const boxWidth = Math.max(1, x1 - x0);
-        ctx.globalAlpha = 0.28;
-        ctx.fillStyle = lane.color;
-        ctx.fillRect(x0, boxTop, boxWidth, boxHeight);
-        ctx.globalAlpha = 1;
-        if (boxWidth >= 3) {
-          ctx.strokeStyle = lane.color;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x0 + 0.5, boxTop + 0.5, boxWidth - 1, boxHeight - 1);
-        }
+      const boxHeight = laneRows - 4;
+      // Many in one pixel come as one box: zoomed out on a long capture, a lane is a box a pixel at most.
+      const boxes = laneBoxes(lane.list, from, to, trace);
+      const fills = new Path2D();
+      const outlines = new Path2D();
+      const words: { text: string; x: number }[] = [];
+      for (const box of boxes) {
+        const x0 = GUTTER + box.x0;
+        const boxWidth = Math.max(1, box.x1 - box.x0);
+        fills.rect(x0, boxTop, boxWidth, boxHeight);
+        if (boxWidth >= 3) outlines.rect(x0 + 0.5, boxTop + 0.5, boxWidth - 1, boxHeight - 1);
         if (boxWidth > 12) {
-          const text = ctx.measureText(annotation.text).width <= boxWidth - 6 ? annotation.text : "…";
-          if (text !== "…" || boxWidth > 18) {
-            ctx.fillStyle = color("--text");
-            ctx.fillText(text, Math.max(x0, GUTTER) + 3, top + laneHeight / 2);
-          }
+          const said = lane.list[box.index].text;
+          const text = ctx.measureText(said).width <= boxWidth - 6 ? said : "…";
+          if (text !== "…" || boxWidth > 18) words.push({ text, x: Math.max(x0, GUTTER) + 3 });
         }
       }
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = lane.color;
+      ctx.fill(fills);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = lane.color;
+      ctx.lineWidth = 1;
+      ctx.stroke(outlines);
+      ctx.fillStyle = color("--text");
+      for (const word of words) ctx.fillText(word.text, word.x, top + laneRows / 2);
       ctx.restore();
     });
 
