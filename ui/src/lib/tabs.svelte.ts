@@ -1,6 +1,7 @@
 // The open tabs, which one is in front, and saving them to workspace.toml.
 
 import { invoke } from "@tauri-apps/api/core";
+import { AnalyzerRun, forgetReports, onReport } from "./analyzers.svelte";
 import { CaptureState } from "./capture.svelte";
 import { type DecoderUse, Decoding } from "./decode/decoding.svelte";
 import { CAPTURE_NAME, type TabKind } from "./new-tab";
@@ -41,8 +42,10 @@ export class Tab {
   samples = $state(0);
   /** The channels captured, counted from 0; empty for all. */
   channels: number[] = $state([]);
-  /** The capture a file tab opened. */
-  readonly capture: CaptureState | null = null;
+  /** The capture a file tab opened, or a capture tab's last run. */
+  capture: CaptureState | null = $state(null);
+  /** A capture tab's run on its analyzer. */
+  readonly run = new AnalyzerRun();
   /** The decoders on the tab, and what they found. */
   readonly decoding: Decoding;
   /** Whether the decoded list shows under the waveforms. */
@@ -61,6 +64,43 @@ export class Tab {
       this.capture = new CaptureState(this.path);
       void this.capture.load();
     }
+    if (setup.kind === "device") {
+      onReport(this.id, (report) => {
+        this.run.progress = report.progress;
+        if (!report.done) return;
+        this.run.running = false;
+        this.run.problem = report.problem ?? "";
+        if (report.info) {
+          this.capture?.close();
+          this.capture = CaptureState.fromInfo(report.info, this.name);
+        }
+      });
+    }
+  }
+
+  /** Starts a capture on the tab's analyzer, with its rate and length. */
+  async startCapture(wide: boolean): Promise<void> {
+    if (this.kind !== "device" || this.run.running || !this.device) return;
+    this.run.running = true;
+    this.run.problem = "";
+    this.run.progress = null;
+    try {
+      await invoke("capture_start", {
+        tab: this.id,
+        device: this.device,
+        rate: this.sampleRate,
+        samples: this.samples,
+        channels: wide ? 16 : 8,
+      });
+    } catch (error) {
+      this.run.running = false;
+      this.run.problem = String(error);
+    }
+  }
+
+  /** Stops the capture: what came so far is kept. */
+  stopCapture(): void {
+    if (this.run.running) void invoke("capture_stop", { tab: this.id });
   }
 
   /** The tab as it is saved. */
@@ -158,6 +198,8 @@ export function closeTab(tab: Tab): void {
     return;
   }
   tab.decoding.stop();
+  tab.stopCapture();
+  forgetReports(tab.id);
   tab.capture?.close();
   tabs.splice(index, 1);
   const after = index < view.active ? view.active - 1 : view.active;

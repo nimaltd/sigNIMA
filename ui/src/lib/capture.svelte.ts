@@ -50,6 +50,15 @@ export class CaptureState {
     this.path = path;
   }
 
+  /** A capture an analyzer made, kept in Rust already; `name` says where it came from. */
+  static fromInfo(info: CaptureInfo, name: string): CaptureState {
+    const capture = new CaptureState(name);
+    capture.info = info;
+    capture.loading = false;
+    capture.fit();
+    return capture;
+  }
+
   async load(): Promise<void> {
     this.loading = true;
     this.problem = "";

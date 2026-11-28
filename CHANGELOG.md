@@ -53,5 +53,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   of YAML turn a UART's text into lines.
 - Modbus RTU, built in, as such a description.
 - Decode > New packet description writes one to start from.
+- Captures from FX2 logic analyzers: the cheap 24 MHz 8-channel boards, the old
+  Saleae Logic, USBee clones and FX2 boards with no EEPROM. sigrok's fx2lafw firmware,
+  which ships with sigNIMA, is loaded into the board each time it is plugged in, as
+  PulseView does. A capture tab picks the analyzer, a rate from 20 kHz to 24 MHz and a
+  length, or runs until stopped, with Capture > Run (F5) and Stop (Shift+F5), and says
+  how it goes. Its waveforms and decoders then work as a file's do.
+- Samples the board took that never came are said, worked out from the time that
+  passed. A board Windows has no WinUSB driver for says to install it with Zadig.
+- The Welcome tab names the analyzers plugged in.
 
 [Unreleased]: https://github.com/nimaltd/sigNIMA/commits/main

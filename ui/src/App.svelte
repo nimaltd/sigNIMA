@@ -7,7 +7,7 @@
   import About from "./lib/About.svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import MenuBar from "./lib/MenuBar.svelte";
-  import PlannedView from "./lib/PlannedView.svelte";
+  import DeviceView from "./lib/DeviceView.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import StatusBar from "./lib/StatusBar.svelte";
   import TabBar from "./lib/TabBar.svelte";
@@ -198,10 +198,10 @@
       <!-- Every tab stays, hidden behind the one in front, so it keeps what it showed. -->
       {#each tabs as tab, i (tab.id)}
         <div class="slot" class:hidden={i !== view.active || view.welcome}>
-          {#if tab.capture}
+          {#if tab.kind === "device"}
+            <DeviceView {tab} active={i === view.active && !view.welcome} ondecoder={(index) => (decoderDialog = { tab, index })} />
+          {:else if tab.capture}
             <WaveformView {tab} active={i === view.active && !view.welcome} ondecoder={(index) => (decoderDialog = { tab, index })} />
-          {:else}
-            <PlannedView {tab} />
           {/if}
         </div>
       {/each}

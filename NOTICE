@@ -3,3 +3,9 @@ Copyright 2026 Nima Askari (NimaLTD)
 
 This product includes software developed by Nima Askari (NimaLTD).
 https://github.com/nimaltd
+
+It ships sigrok's fx2lafw firmware, version 0.1.7, in firmware/fx2lafw: separate
+programs that sigNIMA sends to FX2 logic analyzers, not part of sigNIMA. They are
+under the GNU General Public License, version 2 or later, in
+firmware/fx2lafw/COPYING. Their source is at
+https://github.com/sigrokproject/sigrok-firmware-fx2lafw.

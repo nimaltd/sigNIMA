@@ -5,6 +5,7 @@
 
 pub mod capture;
 pub mod files;
+pub mod fx2;
 pub mod settings;
 mod tomlfile;
 pub mod workspace;

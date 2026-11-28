@@ -2,6 +2,7 @@
 // already, greyed out with their phase, so the menus show where the app is going.
 
 import { invoke } from "@tauri-apps/api/core";
+import { analyzers, scanAnalyzers } from "./analyzers.svelte";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { NEW_TABS, type TabKind } from "./new-tab";
 import type { Command } from "./palette";
@@ -200,11 +201,24 @@ export function buildMenus(app: AppActions): Menu[] {
     {
       title: "Capture",
       items: [
-        later("Run", 4, "F5"),
+        {
+          label: "Run",
+          shortcut: "F5",
+          enabled: () => activeTab()?.kind === "device" && !activeTab()!.run.running && activeTab()!.device !== "",
+          run: () => {
+            const tab = activeTab();
+            if (tab) void tab.startCapture(analyzers.found.find((found) => found.id === tab.device)?.wide ?? false);
+          },
+        },
         later("Run again and again", 7),
-        later("Stop", 4, "Shift+F5"),
+        {
+          label: "Stop",
+          shortcut: "Shift+F5",
+          enabled: () => activeTab()?.run.running === true,
+          run: () => activeTab()?.stopCapture(),
+        },
         null,
-        later("Analyzers...", 4),
+        { label: "Look for analyzers again", run: () => void scanAnalyzers() },
         later("Trigger...", 7),
       ],
     },

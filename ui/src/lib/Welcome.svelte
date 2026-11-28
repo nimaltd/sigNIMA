@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import { analyzers, scanAnalyzers } from "./analyzers.svelte";
   import Donate from "./Donate.svelte";
   import { logo } from "./logo";
   import { NEW_TABS } from "./new-tab";
@@ -24,6 +26,10 @@
   const file = NEW_TABS[1];
   const drawn = logo();
   const lastPhase = PHASES[PHASES.length - 1].number;
+
+  onMount(() => {
+    if (!analyzers.scanned) void scanAnalyzers();
+  });
 </script>
 
 <div class="welcome">
@@ -56,8 +62,12 @@
     <span>{CURRENT_PHASE} of {lastPhase}: {phaseName(CURRENT_PHASE)}</span>
     <span class="label">Next</span>
     <span>Phase {CURRENT_PHASE + 1}: {phaseName(CURRENT_PHASE + 1)}</span>
+    <span class="label">Plugged in</span>
+    <span class:dim={analyzers.found.length === 0}>
+      {analyzers.found.length > 0 ? analyzers.found.map((found) => found.name).join(", ") : analyzers.scanned ? "no analyzer" : "..."}
+    </span>
     <span class="label">Analyzers</span>
-    <span>FX2 boards with fx2lafw, SUMP over serial, and the rest through sigrok-cli</span>
+    <span>FX2 boards with fx2lafw; SUMP over serial and sigrok-cli's next</span>
     <span class="label">Files</span>
     <span>sigrok's .sr, VCD, CSV and Saleae's binary export</span>
     <span class="label">Decoders</span>

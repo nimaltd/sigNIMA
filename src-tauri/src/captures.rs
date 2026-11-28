@@ -18,6 +18,31 @@ pub struct Captures {
 }
 
 impl Captures {
+    /// Keeps a capture, from a file or an analyzer, and says what it is.
+    pub fn keep(&self, capture: Capture) -> CaptureInfo {
+        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let info = CaptureInfo {
+            id,
+            sample_rate: capture.sample_rate,
+            samples: capture.samples,
+            channels: capture
+                .channels
+                .iter()
+                .map(|channel| channel.name.clone())
+                .collect(),
+            edges: capture
+                .channels
+                .iter()
+                .map(|channel| channel.edges.len() as u64)
+                .sum(),
+        };
+        self.open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, Arc::new(capture));
+        info
+    }
+
     fn get(&self, id: u32) -> Result<Arc<Capture>, String> {
         self.open
             .lock()
@@ -29,7 +54,7 @@ impl Captures {
 }
 
 /// What a tab needs to know of a capture it opened.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct CaptureInfo {
     id: u32,
     sample_rate: u64,
@@ -48,28 +73,7 @@ pub async fn capture_open(
     let capture = tauri::async_runtime::spawn_blocking(move || files::open(&PathBuf::from(path)))
         .await
         .map_err(|error| error.to_string())??;
-    let id = captures.next.fetch_add(1, Ordering::Relaxed) + 1;
-    let info = CaptureInfo {
-        id,
-        sample_rate: capture.sample_rate,
-        samples: capture.samples,
-        channels: capture
-            .channels
-            .iter()
-            .map(|channel| channel.name.clone())
-            .collect(),
-        edges: capture
-            .channels
-            .iter()
-            .map(|channel| channel.edges.len() as u64)
-            .sum(),
-    };
-    captures
-        .open
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, Arc::new(capture));
-    Ok(info)
+    Ok(captures.keep(capture))
 }
 
 /// What every channel shows from sample `from` to sample `to`, `pixels` wide.

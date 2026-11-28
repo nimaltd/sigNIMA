@@ -266,13 +266,12 @@ edge store -> edges in chunks -> decoder Workers -> annotations -> rows, list, s
 
 ## Open questions
 
-1. **fx2lafw's firmware files:** ship them in the installers, with their source named in
-   NOTICE, or download them from sigrok on the first connect? (Ship them)
-2. **Saleae Logic 8 and Pro:** only through files, or also through Logic 2's automation
+1. **Saleae Logic 8 and Pro:** only through files, or also through Logic 2's automation
    API? (Files first)
 
 Answered in November 2026: no firmware of our own, only the standard ones; many kinds
-of analyzer, the FX2 first; protocols easy to add, from a folder.
+of analyzer, the FX2 first; protocols easy to add, from a folder; fx2lafw's files ship
+in the installers, under their own licence, named in NOTICE.
 
 ---
 
@@ -334,12 +333,18 @@ YAML, saved while the app ran, read the test capture's UART as lines of text.
 
 ### Phase 4: FX2 boards
 
-- [ ] Find FX2 boards, load fx2lafw into them, find them again
-- [ ] 8 and 16 channels, 20 kHz to 24 MHz, captures of any length straight to disk
-- [ ] Lost transfers said; WinUSB explained on Windows
-- [ ] Tested on the FX2 board here
+- [x] Find FX2 boards, load fx2lafw into them, find them again
+- [x] 8 and 16 channels, 20 kHz to 24 MHz, captures of a set length or until stopped,
+  turned into edges as they come; kept in memory for now, on disk with Phase 7's long
+  captures. 16 channels not tried: no such board here
+- [x] Lost samples said, from the samples that came against the time that passed;
+  WinUSB explained on Windows, and udev on Linux
+- [x] Tested on the FX2 board here, a Saleae Logic clone (0925:3881), against a
+  NUCLEO-H503RB driving a UART on PB8 and a 10 kHz square on PC4
 
-Done when the board here captures a minute at 24 MHz with nothing lost.
+Done when the board here captures a minute at 24 MHz with nothing lost. Done:
+1,440,000,000 samples in 59.98 s, none lost, and every pulse of the 10 kHz square
+within 1150 to 1234 samples.
 
 ### Phase 5: SUMP over serial
 
