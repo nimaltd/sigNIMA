@@ -12,5 +12,6 @@ homepage.workspace = true
 [dependencies]
 nusb = "0.2"
 serde = { version = "1", features = ["derive"] }
+serialport = { version = "4.10", default-features = false }
 toml = "1.1.8"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }

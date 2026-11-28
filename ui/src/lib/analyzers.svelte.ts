@@ -5,8 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { CaptureInfo } from "./capture.svelte";
 
-/** The same fields as `Found` in signima-core's fx2.rs. */
-export type Found = { id: string; name: string; wide: boolean };
+/** The same fields as `Analyzer` in src-tauri's analyzers.rs: an FX2 board, or a serial port a SUMP analyzer may be on. */
+export type Found = { id: string; name: string; kind: "fx2" | "sump"; wide: boolean };
 
 /** The same fields as `Progress` in signima-core's fx2.rs. */
 export type Progress = { samples: number; edges: number; seconds: number; lost: number; state: string };
@@ -15,9 +15,16 @@ export type Progress = { samples: number; edges: number; seconds: number; lost: 
 export type Report = { tab: number; progress: Progress; info?: CaptureInfo; problem?: string; done: boolean };
 
 /** The analyzers plugged in, the last time they were looked for. */
-export const analyzers: { found: Found[]; rates: number[]; scanning: boolean; problem: string; scanned: boolean } = $state({
+export const analyzers: {
+  found: Found[];
+  /** The rates each kind can take. */
+  rates: Record<Found["kind"], number[]>;
+  scanning: boolean;
+  problem: string;
+  scanned: boolean;
+} = $state({
   found: [],
-  rates: [],
+  rates: { fx2: [], sump: [] },
   scanning: false,
   problem: "",
   scanned: false,
@@ -27,7 +34,12 @@ export const analyzers: { found: Found[]; rates: number[]; scanning: boolean; pr
 export async function scanAnalyzers(): Promise<void> {
   analyzers.scanning = true;
   try {
-    if (analyzers.rates.length === 0) analyzers.rates = await invoke<number[]>("analyzers_rates");
+    if (analyzers.rates.fx2.length === 0) {
+      analyzers.rates = {
+        fx2: await invoke<number[]>("analyzers_rates", { kind: "fx2" }),
+        sump: await invoke<number[]>("analyzers_rates", { kind: "sump" }),
+      };
+    }
     analyzers.found = await invoke<Found[]>("analyzers_scan");
     analyzers.problem = "";
   } catch (error) {
@@ -38,8 +50,20 @@ export async function scanAnalyzers(): Promise<void> {
   }
 }
 
-/** The lengths a capture can have, in seconds; 0 runs until stopped. */
+/** The lengths an FX2 capture can have, in seconds; 0 runs until stopped. */
 export const LENGTHS = [0.001, 0.01, 0.1, 1, 10, 60, 0];
+
+/** The lengths a SUMP capture can have, in samples: what fits the analyzer's memory, at most. */
+export const SUMP_LENGTHS = [256, 1024, 4096, 16384, 65536, 262144];
+
+/** The baud rates a SUMP analyzer is offered at; most take 115200, and a USB one any. */
+export const BAUDS = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+
+/** A trigger as the tab keeps it, "D3 high", read into a channel and a level. */
+export function triggerOf(text: string): { channel: number; high: boolean } | null {
+  const match = /^D(\d+) (high|low)$/.exec(text);
+  return match ? { channel: Number(match[1]), high: match[2] === "high" } : null;
+}
 
 /** A tab's capture from an analyzer: whether it runs, and how it goes. */
 export class AnalyzerRun {

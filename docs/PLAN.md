@@ -348,7 +348,17 @@ within 1150 to 1234 samples.
 
 ### Phase 5: SUMP over serial
 
-- [ ] OLS and other SUMP devices: ID, channels, rates, triggers, capture
+- [x] OLS and other SUMP devices: ID, channels, rates, triggers, capture. Every serial
+  port is offered as a place a SUMP analyzer may be, and nothing is sent to it until
+  Run; the analyzer must then say "1ALS" before anything else. Its metadata gives its
+  name, channels, memory and fastest rate; one that has none gets 32 channels and the
+  protocol's 256 K samples. A capture is a count of samples at 1 kHz to 100 MHz, with a
+  level trigger on any channel, a tenth of it from before
+- [x] Tested against a fake analyzer that answers as the protocol says: no SUMP device
+  here, so the first real one is still to be tried
+
+Done when a SUMP analyzer's capture opens as a file's does. Done against the fake
+analyzer; a real one is still to be tried.
 
 ### Phase 6: sigrok-cli
 

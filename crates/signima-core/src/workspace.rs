@@ -67,12 +67,22 @@ pub struct TabSetup {
     /// The channels captured, counted from 0; empty for all of them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub channels: Vec<u8>,
+    /// A SUMP analyzer's baud rate; 0 for 115200.
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub baud: u32,
+    /// A SUMP trigger: a channel and its level, as "D3 high"; empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub trigger: String,
     /// The decoders on it, in the order they were added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decoders: Vec<DecoderSetup>,
 }
 
 fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
 

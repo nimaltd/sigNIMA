@@ -5,9 +5,16 @@ or JSON say what a packet looks like, with no code. See
 [Packets in YAML or JSON](#packets-in-yaml-or-json). For anything else, a
 decoder is one JavaScript file.
 
-A decoder is one JavaScript file in the decoders folder,
-`Documents/sigNIMA/decoders`. sigNIMA reads the folder again each time a file
-in it changes: save the file, and the tabs that use the decoder decode again,
+A decoder is one JavaScript file in the decoders folder, in your Documents:
+
+- Windows: `Documents\sigNIMA\decoders`, in your user folder
+- macOS: `~/Documents/sigNIMA/decoders`
+- Linux: `~/Documents/sigNIMA/decoders`, or the Documents folder your desktop
+  names, as `xdg-user-dir DOCUMENTS` says
+
+It is yours: installing, updating or taking sigNIMA out never touches it, so
+your decoders stay from one version to the next. sigNIMA reads the folder
+again each time a file in it changes: save the file, and the tabs that use the decoder decode again,
 with no restart. Decode > New decoder writes one to start from, and Decode >
 Open decoders folder opens the folder.
 

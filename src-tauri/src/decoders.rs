@@ -29,9 +29,12 @@ pub struct DecodersFolder {
 impl DecodersFolder {
     /// Makes the folder when it is missing, and watches it: every change tells the UI, which reads it again.
     pub fn new(app: &AppHandle) -> Self {
+        // In the user's Documents, outside the app: installing, updating or taking the app out never
+        // touches it. Documents itself, or ~/Documents where the OS names none, as on some Linux setups.
         let path = app
             .path()
             .document_dir()
+            .or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))
             .map(|documents| documents.join("sigNIMA").join("decoders"))
             .or_else(|_| {
                 app.path()

@@ -1,7 +1,7 @@
 // The open tabs, which one is in front, and saving them to workspace.toml.
 
 import { invoke } from "@tauri-apps/api/core";
-import { AnalyzerRun, forgetReports, onReport } from "./analyzers.svelte";
+import { AnalyzerRun, forgetReports, onReport, triggerOf } from "./analyzers.svelte";
 import { CaptureState } from "./capture.svelte";
 import { type DecoderUse, Decoding } from "./decode/decoding.svelte";
 import { CAPTURE_NAME, type TabKind } from "./new-tab";
@@ -16,6 +16,8 @@ export type TabSetup = {
   sample_rate?: number;
   samples?: number;
   channels?: number[];
+  baud?: number;
+  trigger?: string;
   decoders?: DecoderUse[];
 };
 
@@ -42,6 +44,10 @@ export class Tab {
   samples = $state(0);
   /** The channels captured, counted from 0; empty for all. */
   channels: number[] = $state([]);
+  /** A SUMP analyzer's baud rate; 0 for 115200. */
+  baud = $state(0);
+  /** A SUMP trigger, "D3 high"; empty for none. */
+  trigger = $state("");
   /** The capture a file tab opened, or a capture tab's last run. */
   capture: CaptureState | null = $state(null);
   /** A capture tab's run on its analyzer. */
@@ -59,6 +65,8 @@ export class Tab {
     this.sampleRate = setup.sample_rate ?? 0;
     this.samples = setup.samples ?? 0;
     this.channels = [...(setup.channels ?? [])];
+    this.baud = setup.baud ?? 0;
+    this.trigger = setup.trigger ?? "";
     this.decoding = new Decoding(setup.decoders ?? []);
     if (setup.kind === "file" && this.path) {
       this.capture = new CaptureState(this.path);
@@ -91,6 +99,8 @@ export class Tab {
         rate: this.sampleRate,
         samples: this.samples,
         channels: wide ? 16 : 8,
+        baud: this.baud || 115200,
+        trigger: triggerOf(this.trigger),
       });
     } catch (error) {
       this.run.running = false;
@@ -113,6 +123,8 @@ export class Tab {
       sample_rate: this.sampleRate,
       samples: this.samples,
       channels: [...this.channels],
+      baud: this.baud,
+      trigger: this.trigger,
       decoders: $state.snapshot(this.decoding.uses).map((use) => ({
         id: use.id,
         channels: use.channels,

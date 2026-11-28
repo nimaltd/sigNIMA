@@ -30,6 +30,9 @@
   onMount(() => {
     if (!analyzers.scanned) void scanAnalyzers();
   });
+
+  /** The FX2 boards plugged in: a serial port is only a place a SUMP analyzer may be. */
+  const boards = $derived(analyzers.found.filter((found) => found.kind === "fx2"));
 </script>
 
 <div class="welcome">
@@ -63,11 +66,11 @@
     <span class="label">Next</span>
     <span>Phase {CURRENT_PHASE + 1}: {phaseName(CURRENT_PHASE + 1)}</span>
     <span class="label">Plugged in</span>
-    <span class:dim={analyzers.found.length === 0}>
-      {analyzers.found.length > 0 ? analyzers.found.map((found) => found.name).join(", ") : analyzers.scanned ? "no analyzer" : "..."}
+    <span class:dim={boards.length === 0}>
+      {boards.length > 0 ? boards.map((found) => found.name).join(", ") : analyzers.scanned ? "no FX2 board" : "..."}
     </span>
     <span class="label">Analyzers</span>
-    <span>FX2 boards with fx2lafw; SUMP over serial and sigrok-cli's next</span>
+    <span>FX2 boards with fx2lafw, SUMP analyzers on a serial port; sigrok-cli's next</span>
     <span class="label">Files</span>
     <span>sigrok's .sr, VCD, CSV and Saleae's binary export</span>
     <span class="label">Decoders</span>

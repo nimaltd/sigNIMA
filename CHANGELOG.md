@@ -61,6 +61,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   how it goes. Its waveforms and decoders then work as a file's do.
 - Samples the board took that never came are said, worked out from the time that
   passed. A board Windows has no WinUSB driver for says to install it with Zadig.
-- The Welcome tab names the analyzers plugged in.
+- The Welcome tab names the FX2 boards plugged in.
+- Captures from SUMP analyzers over a serial port: the Open Bench Logic Sniffer, SUMP
+  cores on FPGA boards, and microcontroller boards running SUMP firmware. Every serial
+  port is offered, and nothing is sent to one until Run, when the analyzer must say
+  what it is first. A capture tab on one takes the baud rate, a rate up to 100 MHz, a
+  count of samples, as many as the analyzer's memory holds at most, and a trigger: a
+  channel at a level, with a tenth of the capture from before it.
+- The decoders folder is in Documents on Windows, macOS and Linux, outside the app, so
+  installing, updating or taking sigNIMA out never touches it.
 
 [Unreleased]: https://github.com/nimaltd/sigNIMA/commits/main

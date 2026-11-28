@@ -1,4 +1,5 @@
-//! Captures from logic analyzers: FX2 boards with fx2lafw, for now. Each runs
+//! Captures from logic analyzers: FX2 boards with fx2lafw, and SUMP analyzers on
+//! serial ports. Each runs
 //! on a thread of its own, tells the window how it goes, and, once done, is kept
 //! as any capture is, for the waveforms and the decoders.
 
@@ -8,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
-use signima_core::fx2;
+use signima_core::{fx2, sump};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::captures::{CaptureInfo, Captures};
@@ -43,20 +44,76 @@ fn firmware_folder(app: &AppHandle) -> PathBuf {
     }
 }
 
-#[tauri::command]
-pub async fn analyzers_scan() -> Result<Vec<fx2::Found>, String> {
-    tauri::async_runtime::spawn_blocking(fx2::scan)
-        .await
-        .map_err(|error| error.to_string())?
+/// An analyzer to offer: an FX2 board found, or a serial port a SUMP analyzer may be on.
+#[derive(Clone, Serialize)]
+pub struct Analyzer {
+    id: String,
+    name: String,
+    /// "fx2" or "sump".
+    kind: &'static str,
+    wide: bool,
 }
 
+/// The FX2 boards plugged in, and every serial port, as a place a SUMP analyzer may be. Nothing is sent to a
+/// port until a capture on it is run.
 #[tauri::command]
-pub fn analyzers_rates() -> Vec<u64> {
-    fx2::RATES.to_vec()
+pub async fn analyzers_scan() -> Result<Vec<Analyzer>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut out: Vec<Analyzer> = fx2::scan()?
+            .into_iter()
+            .map(|found| Analyzer {
+                id: found.id,
+                name: found.name,
+                kind: "fx2",
+                wide: found.wide,
+            })
+            .collect();
+        for port in serialport::available_ports().unwrap_or_default() {
+            // Windows names the port in the product too: "STLink Virtual COM Port (COM6)".
+            let about = match &port.port_type {
+                serialport::SerialPortType::UsbPort(usb) => usb.product.as_ref().map(|product| {
+                    product
+                        .trim_end_matches(&format!(" ({})", port.port_name))
+                        .to_string()
+                }),
+                _ => None,
+            };
+            out.push(Analyzer {
+                id: format!("sump:{}", port.port_name),
+                name: match about {
+                    Some(product) => format!("SUMP on {} ({product})", port.port_name),
+                    None => format!("SUMP on {}", port.port_name),
+                },
+                kind: "sump",
+                wide: false,
+            });
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// The sample rates an analyzer of a kind can take.
+#[tauri::command]
+pub fn analyzers_rates(kind: String) -> Vec<u64> {
+    if kind == "sump" {
+        sump::RATES.to_vec()
+    } else {
+        fx2::RATES.to_vec()
+    }
+}
+
+/// A SUMP trigger, as the window says it: a channel and the level that starts the capture.
+#[derive(Clone, Copy, serde::Deserialize)]
+pub struct TriggerArg {
+    channel: u8,
+    high: bool,
 }
 
 /// Starts a capture for a tab; its reports come as "capture-progress" events.
 #[tauri::command]
+#[allow(clippy::too_many_arguments, reason = "each is a key the window sends")]
 pub fn capture_start(
     app: AppHandle,
     running: State<Running>,
@@ -65,6 +122,8 @@ pub fn capture_start(
     rate: u64,
     samples: u64,
     channels: usize,
+    baud: Option<u32>,
+    trigger: Option<TriggerArg>,
 ) -> Result<(), String> {
     let stop = Arc::new(AtomicBool::new(false));
     {
@@ -74,13 +133,7 @@ pub fn capture_start(
         }
         all.insert(tab, stop.clone());
     }
-    let setup = fx2::Setup {
-        device,
-        rate,
-        samples,
-        channels,
-        firmware: firmware_folder(&app),
-    };
+    let firmware = firmware_folder(&app);
     std::thread::spawn(move || {
         let tell = |progress: &fx2::Progress| {
             let _ = app.emit(
@@ -94,7 +147,34 @@ pub fn capture_start(
                 },
             );
         };
-        let report = match fx2::capture(&setup, &stop, &tell) {
+        let result = match device.strip_prefix("sump:") {
+            Some(port) => serialport::new(port, baud.unwrap_or(115_200))
+                .timeout(std::time::Duration::from_millis(100))
+                .open()
+                .map_err(|error| format!("could not open {port}: {error}"))
+                .and_then(|mut port| {
+                    let setup = sump::Setup {
+                        rate,
+                        samples,
+                        trigger: trigger.map(|trigger| sump::Trigger {
+                            channel: trigger.channel,
+                            high: trigger.high,
+                        }),
+                    };
+                    sump::capture(&mut port, &setup, &stop, &tell)
+                }),
+            None => {
+                let setup = fx2::Setup {
+                    device,
+                    rate,
+                    samples,
+                    channels,
+                    firmware,
+                };
+                fx2::capture(&setup, &stop, &tell)
+            }
+        };
+        let report = match result {
             Ok((capture, progress)) => Report {
                 tab,
                 progress,

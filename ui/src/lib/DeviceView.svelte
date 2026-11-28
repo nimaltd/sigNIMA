@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { LENGTHS, analyzers, scanAnalyzers } from "./analyzers.svelte";
+  import { BAUDS, type Found, LENGTHS, SUMP_LENGTHS, analyzers, scanAnalyzers, triggerOf } from "./analyzers.svelte";
   import WaveformView from "./WaveformView.svelte";
   import { type Tab, changed } from "./tabs.svelte";
   import { formatCount, formatFrequency, formatTime } from "./waveform";
 
   // A capture tab: which analyzer, how fast, how long, Run and Stop, and how it
-  // goes; once a run is done, its waveforms and decoders, as a file's are.
+  // goes; once a run is done, its waveforms and decoders, as a file's are. A SUMP
+  // analyzer also takes a baud rate and a trigger, and its length is in samples,
+  // as many as its memory holds.
   let {
     tab,
     active,
@@ -18,37 +20,71 @@
   } = $props();
 
   const found = $derived(analyzers.found.find((analyzer) => analyzer.id === tab.device));
-  const rate = $derived(tab.sampleRate || 24_000_000);
+  /** The kind of the analyzer chosen, even while it is not plugged in. */
+  const kind: Found["kind"] = $derived(found?.kind ?? (tab.device.startsWith("sump:") ? "sump" : "fx2"));
+  const rates = $derived(analyzers.rates[kind]);
+  const rate = $derived(tab.sampleRate || defaultRate(kind));
   /** The length chosen, in seconds; 0 runs until stopped. */
   const seconds = $derived(tab.samples === 0 ? 0 : tab.samples / rate);
+  const trigger = $derived(triggerOf(tab.trigger));
 
   onMount(() => {
     if (!analyzers.scanned) void scanAnalyzers().then(pickFirst);
     else pickFirst();
   });
 
-  /** The first analyzer, for a tab that has none yet or one no longer plugged in, and the fastest rate. */
-  function pickFirst() {
-    if (!tab.sampleRate) {
-      tab.sampleRate = 24_000_000;
-      tab.samples = 24_000_000;
-      changed();
-    }
-    if (!found && analyzers.found.length > 0 && !analyzers.found.some((analyzer) => analyzer.id === tab.device)) {
-      tab.device = analyzers.found[0].id;
-      changed();
+  function defaultRate(of: Found["kind"]): number {
+    return of === "sump" ? 1_000_000 : 24_000_000;
+  }
+
+  /** A rate and length that suit an analyzer of a kind: a second at 24 MHz for an FX2 board, 4096 samples at 1 MHz for SUMP. */
+  function suit(of: Found["kind"]) {
+    const list = analyzers.rates[of];
+    const fits = tab.sampleRate > 0 && (list.length === 0 || list.includes(tab.sampleRate));
+    if (of === "sump") {
+      if (!fits) tab.sampleRate = defaultRate(of);
+      if (!SUMP_LENGTHS.includes(tab.samples)) tab.samples = 4096;
+    } else if (!fits || !LENGTHS.includes(tab.samples / tab.sampleRate)) {
+      // SUMP's count of samples is no length in seconds.
+      tab.sampleRate = defaultRate(of);
+      tab.samples = tab.sampleRate;
     }
   }
 
+  /** The first FX2 board, for a tab that has no analyzer yet: a serial port is picked by hand, as nothing says what is on it. */
+  function pickFirst() {
+    if (!tab.device) {
+      const board = analyzers.found.find((analyzer) => analyzer.kind === "fx2");
+      if (board) tab.device = board.id;
+    }
+    if (!tab.sampleRate) suit(kind);
+    changed();
+  }
+
+  function setDevice(id: string) {
+    // `kind` follows the device at once: what it was must be read first.
+    const before = kind;
+    tab.device = id;
+    if (kind !== before) suit(kind);
+    changed();
+  }
+
   function setRate(value: number) {
-    const length = seconds;
+    if (kind === "fx2") {
+      const length = seconds;
+      tab.samples = Math.round(length * value);
+    }
     tab.sampleRate = value;
-    tab.samples = Math.round(length * value);
     changed();
   }
 
   function setLength(value: number) {
-    tab.samples = Math.round(value * rate);
+    tab.samples = kind === "sump" ? value : Math.round(value * rate);
+    changed();
+  }
+
+  function setTrigger(channel: string, high: boolean) {
+    tab.trigger = channel === "" ? "" : `D${channel} ${high ? "high" : "low"}`;
     changed();
   }
 
@@ -63,15 +99,7 @@
   <div class="bar">
     <label>
       Analyzer
-      <select
-        class="field"
-        value={tab.device}
-        disabled={tab.run.running}
-        onchange={(event) => {
-          tab.device = event.currentTarget.value;
-          changed();
-        }}
-      >
+      <select class="field" value={tab.device} disabled={tab.run.running} onchange={(event) => setDevice(event.currentTarget.value)}>
         {#if !found}
           <option value={tab.device}>{analyzers.found.length === 0 ? "None plugged in" : tab.device || "Pick one"}</option>
         {/if}
@@ -83,22 +111,76 @@
     <button class="btn small" disabled={analyzers.scanning || tab.run.running} onclick={() => void scanAnalyzers().then(pickFirst)}>
       {analyzers.scanning ? "Looking..." : "Look again"}
     </button>
+    {#if kind === "sump"}
+      <label>
+        Baud
+        <select
+          class="field"
+          value={tab.baud || 115200}
+          disabled={tab.run.running}
+          onchange={(event) => {
+            tab.baud = Number(event.currentTarget.value);
+            changed();
+          }}
+        >
+          {#each BAUDS as value (value)}
+            <option {value}>{value}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
     <label>
       Rate
       <select class="field" value={rate} disabled={tab.run.running} onchange={(event) => setRate(Number(event.currentTarget.value))}>
-        {#each analyzers.rates as value (value)}
+        {#each rates as value (value)}
           <option {value}>{formatFrequency(value)}</option>
         {/each}
       </select>
     </label>
-    <label>
-      Length
-      <select class="field" value={seconds} disabled={tab.run.running} onchange={(event) => setLength(Number(event.currentTarget.value))}>
-        {#each LENGTHS as value (value)}
-          <option {value}>{lengthText(value)}</option>
-        {/each}
-      </select>
-    </label>
+    {#if kind === "sump"}
+      <label title="As many as the analyzer's memory holds, at most">
+        Samples
+        <select class="field" value={tab.samples} disabled={tab.run.running} onchange={(event) => setLength(Number(event.currentTarget.value))}>
+          {#each SUMP_LENGTHS as value (value)}
+            <option {value}>{formatCount(value)} · {formatTime(value / rate)}</option>
+          {/each}
+        </select>
+      </label>
+      <label title="The capture starts when this channel is at this level; a tenth of it comes from before">
+        Trigger
+        <select
+          class="field"
+          value={trigger ? String(trigger.channel) : ""}
+          disabled={tab.run.running}
+          onchange={(event) => setTrigger(event.currentTarget.value, trigger?.high ?? true)}
+        >
+          <option value="">None</option>
+          {#each Array.from({ length: 32 }, (_, index) => index) as channel (channel)}
+            <option value={String(channel)}>D{channel}</option>
+          {/each}
+        </select>
+        {#if trigger}
+          <select
+            class="field"
+            value={trigger.high ? "high" : "low"}
+            disabled={tab.run.running}
+            onchange={(event) => setTrigger(String(trigger.channel), event.currentTarget.value === "high")}
+          >
+            <option value="high">high</option>
+            <option value="low">low</option>
+          </select>
+        {/if}
+      </label>
+    {:else}
+      <label>
+        Length
+        <select class="field" value={seconds} disabled={tab.run.running} onchange={(event) => setLength(Number(event.currentTarget.value))}>
+          {#each LENGTHS as value (value)}
+            <option {value}>{lengthText(value)}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
     {#if tab.run.running}
       <button class="btn primary" title="Stop, keeping what came (Shift+F5)" onclick={() => tab.stopCapture()}>Stop</button>
     {:else}
@@ -119,8 +201,9 @@
         {#if progress.lost > 0}· {formatCount(progress.lost)} samples lost: USB could not keep up at this rate{/if}
       {:else if analyzers.problem}
         {analyzers.problem}
-      {:else if analyzers.scanned && analyzers.found.length === 0}
-        No FX2 analyzer plugged in. On Windows it needs the WinUSB driver, which Zadig installs, as for PulseView.
+      {:else if analyzers.scanned && !analyzers.found.some((analyzer) => analyzer.kind === "fx2") && !found}
+        No FX2 board plugged in: on Windows it needs the WinUSB driver, which Zadig installs, as for PulseView. A SUMP
+        analyzer is picked by its serial port.
       {/if}
     </span>
   </div>
@@ -135,6 +218,11 @@
       <p class="dim">
         FX2 boards get sigrok's fx2lafw firmware each time they are plugged in, as PulseView does. The capture
         comes as it is taken, and its waveforms and decoders work as a file's do.
+      </p>
+      <p class="dim">
+        A SUMP analyzer, such as an Open Bench Logic Sniffer or a microcontroller board running SUMP firmware, is
+        picked by its serial port. Nothing is sent to a port until Run, and the analyzer says what it is before
+        anything else.
       </p>
     </div>
   {/if}

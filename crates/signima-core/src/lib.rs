@@ -7,6 +7,7 @@ pub mod capture;
 pub mod files;
 pub mod fx2;
 pub mod settings;
+pub mod sump;
 mod tomlfile;
 pub mod workspace;
 
