@@ -1,0 +1,364 @@
+# sigNIMA plan
+
+sigNIMA is a desktop logic analyzer app for embedded developers. It captures digital
+signals from the logic analyzers people already have, opens the capture files other
+tools write, and decodes the protocols on the wires: the common ones built in, and any
+other one from a file the user drops in a folder. It looks and works like terNIMA,
+netNIMA, bleNIMA and libNIMA, the same on Windows, Linux and macOS.
+
+The name is "sig", for signals, with my name, Nima, in it: sig-NIMA.
+
+This file is the plan: what we build, what we build it with, and in which order. It
+will change as we learn. The open questions come before the roadmap, and the
+checklists at the bottom show where we are.
+
+---
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Kind of app | Desktop GUI app with its own window |
+| Platforms | Windows 10/11, Linux x86_64, macOS 11+ (Apple Silicon and Intel) |
+| Look | terNIMA's: the same UI on all three, its colors, fonts, menus, tabs, status bar, Welcome tab and Donate card |
+| Menus | Our own menu bar inside the window (File, Edit, View, Capture, Decode, Tools, Help), the same on every OS |
+| Firmware | No firmware of our own. Only the standard ones each analyzer already uses: fx2lafw, SUMP, and what sigrok loads. Decided in November 2026 |
+| Hardware | Many kinds, not one. The FX2 boards first, as there is one here to test with. Decided in November 2026 |
+| Protocols | Easy to add: a YAML or JSON file for a packet on a known bus, a JavaScript file for anything else, both from a folder the user owns |
+| Decoders | JavaScript, run in a Web Worker of the app's own web view. Nothing to install |
+| Language | Rust for the devices, the files and the sample data; TypeScript for the UI |
+| App framework | Tauri 2 |
+| USB | nusb, as terNIMA uses for its probes |
+| Serial | serialport, as terNIMA uses |
+| Capture files | sigrok's `.sr` read and written, as our own format too, so PulseView opens what sigNIMA saves. VCD and CSV read and written. Saleae's binary export read |
+| License | Apache 2.0, like the other NimaLTD projects |
+| Config format | TOML, in the OS's normal config folder |
+
+---
+
+## Why Rust and Tauri
+
+The same reasons as the other four apps: Tauri 2 makes a small, fast app with the same
+UI on all three OSes, and Rust is where USB, serial and millions of samples are safe and
+fast. The same stack means sigNIMA starts from the other apps' window, menus, tabs,
+themes, settings and Welcome tab, and the apps look like one family.
+
+---
+
+## What it does
+
+- Captures from a logic analyzer: pick the device, the channels, the sample rate and
+  how long, and press Run. Once, again and again, or until stopped
+- Opens captures from files: sigrok `.sr`, VCD, CSV, Saleae's binary export
+- Shows the channels as waveforms, zoomed from the whole capture down to single samples
+- Measures: time between two cursors, frequency, period, duty cycle, pulse width, the
+  number of edges
+- Decodes protocols on the channels and shows what they carried under the waveforms, in
+  rows, and in a list that can be searched and exported
+- Stacks decoders: UART under Modbus RTU, I2C under a 24xx EEPROM, SPI under a flash chip
+- Takes new protocols from a folder, with no rebuild and no restart
+
+---
+
+## Hardware
+
+No firmware of our own: sigNIMA talks to each analyzer the way it already works, with
+the firmware it already uses. There are three ways in.
+
+### 1. FX2 boards, in Rust: fx2lafw
+
+The cheap "24 MHz, 8 channels" analyzers, the old Saleae Logic, the Lcsoft board, and
+most 16-channel FX2LP clones. They have a Cypress FX2 chip with no program of its own:
+the host loads one into its RAM each time the board is plugged in.
+
+- sigNIMA loads **fx2lafw**, sigrok's standard open firmware for these boards, the same
+  one PulseView loads. The board then comes back as an fx2lafw device and streams its
+  samples over USB bulk transfers
+- Sample rates from 20 kHz to 24 MHz on 8 channels, 12 MHz on 16, as fx2lafw gives
+- Long captures stream straight to disk, as the board has no memory of its own
+- fx2lafw is GPL-2.0 or later. Its firmware files are separate programs that are sent to
+  the board, not linked into sigNIMA: they can ride along in the installers, with their
+  source named in NOTICE (see the open questions)
+- Tested on the FX2 board here
+
+### 2. SUMP over serial, in Rust
+
+The open protocol of the Open Bench Logic Sniffer, which many FPGA and microcontroller
+analyzers speak over a serial port: OLS, the SUMP cores on FPGA boards, and the
+community firmwares for small boards that use it. It is a short command set: reset, ID,
+sample rate, channels, trigger, run, and the samples come back.
+
+### 3. Everything else, through sigrok-cli
+
+sigrok supports about 200 analyzers and scopes: DSLogic, Kingst LA1010 and LA2016, the
+Raspberry Pi Pico with sigrok-pico, Saleae's older models, ZEROPLUS, and many more.
+sigNIMA does not link libsigrok, which is GPL-3.0. It runs `sigrok-cli` as a program of
+its own, when the user has it installed:
+
+- `sigrok-cli --scan` lists what is plugged in
+- A capture starts `sigrok-cli` with the driver, the channels and the sample rate, and
+  reads the samples from its output as they come
+- sigNIMA says which devices need it, and where to get it, when it is not found
+
+Saleae's newer analyzers (Logic 8, Logic Pro) speak only to Saleae's own Logic 2. Their
+captures still open in sigNIMA through Saleae's binary export, and Logic 2's automation
+API could start them later.
+
+---
+
+## Protocols: easy to add
+
+Two layers, both read from the same folder.
+
+### Layer 1: a packet on a known bus, in YAML or JSON
+
+Most protocols embedded developers make are bytes on UART, SPI, I2C or CAN. For those,
+no code is needed: a file says what the packet looks like, and sigNIMA puts it on top
+of the bus decoder.
+
+```yaml
+name: My sensor packet
+on: uart                       # the decoder it sits on
+gap: 3.5 chars                 # a pause this long ends a packet, as in Modbus RTU
+frame:
+  - sync: 0xAA
+  - len: u8
+  - cmd: { type: u8, names: { 1: READ, 2: WRITE, 0x80: ERROR } }
+  - data: { bytes: len }
+  - crc: { type: crc16-modbus, over: [len, cmd, data] }
+```
+
+- Types: u8, u16 and u32, little or big endian, signed too, floats, bytes of a fixed or
+  counted length, text, bit fields, and names for values
+- A packet ends by its length, by a byte such as `0x0D`, or by a pause
+- CRCs: CRC-8, the common CRC-16s (Modbus, CCITT, XMODEM), CRC-32 and a plain sum, and
+  a packet whose CRC is wrong is shown so
+- JSON is read too, the same keys
+
+### Layer 2: anything else, in JavaScript
+
+For protocols of bits and times: 1-Wire, WS2812, Manchester, a sensor's own one-wire
+protocol, PWM. A decoder is one `.js` file:
+
+```js
+export default {
+  id: "my-onewire",
+  name: "My one-wire sensor",
+  channels: [{ id: "data", name: "DATA" }],
+  options: { bitUs: { name: "Bit time (µs)", default: 50 } },
+  rows: { bits: "Bits", bytes: "Bytes", errors: "Errors" },
+
+  *decode(s) {
+    // Wait for a falling edge on DATA, as sigrok's decoders do.
+    let { at } = yield { data: "fall" };
+    // ... s.put(start, end, "bytes", "0x5A") shows text under the waveform,
+    // and s.out(start, end, value) hands a value to a decoder on top.
+  },
+};
+```
+
+- `decode` waits for edges, levels or a number of samples, and gets back where it is
+  and every channel's level. This is how sigrok's decoders are written, so one can be
+  ported by hand line by line
+- A decoder on top of another takes its values, `on: "uart"`, as Layer 1 does
+- The built-in decoders (UART, SPI, I2C, CAN, 1-Wire and the rest) are written in this
+  same API. Users read them, copy one and change it, and the API is proven by them
+- Decoders run in Web Workers, away from the window, on the channels' edges, not on
+  every sample: tens of millions of edges a second
+- A decoder can only read samples and show what it found. It cannot reach files, the
+  network or the app
+
+JavaScript, not Python: the web view already runs it fast, there is nothing to install,
+and nothing big rides along in the installers. sigrok's own decoders are Python under
+GPL-3.0, so they cannot ship in sigNIMA. Running them through the user's own install is
+in Later.
+
+### The folder
+
+- `Documents/sigNIMA/decoders/`, made on first start, and opened by Decode > Open
+  decoders folder
+- A file dropped there shows up at once, with no restart. A file with a mistake is
+  listed with its line and what is wrong
+- One with the same `id` as a built-in decoder takes its place, and the list says so
+- Decode > New decoder writes a starting file, YAML or JavaScript, into the folder
+
+---
+
+## The main window
+
+- **Welcome tab**, first and always there: the logo, the version, the devices found,
+  recent captures, the decoders folder, and the Donate card
+- **One tab per capture**, from a device or a file
+- **Toolbar:** device, sample rate, length, channels, trigger, Run, Run again, Stop
+- **Waveforms:** a row per channel with its name and color; decoders' rows under the
+  channels they read; zoom with the wheel at the pointer, drag to move; cursors A and B
+  with the time between them
+- **Measurements:** frequency, period, duty cycle and pulse width under the pointer
+- **Decoded list:** every packet or byte with its time, searched and filtered, exported
+  to CSV; a click goes to it in the waveforms
+- Light and dark, the two text sizes, the command palette, as in the other apps
+
+---
+
+## The hard parts
+
+- **Big captures:** 24 MHz for a minute is 1.4 billion samples a channel. Captures are
+  kept as edges per channel, in chunks on disk, with a pyramid of summaries so any zoom
+  draws only what fits the pixels
+- **Drawing:** the UI never gets samples, only what each pixel column shows, from Rust,
+  drawn on a canvas
+- **fx2lafw at full speed:** USB bulk transfers must never wait for the UI or the disk.
+  Many transfers stay queued, as sigrok does, and a lost transfer is said, not hidden
+- **Decoders written by users:** a slow or endless one must not hang the app. Each runs
+  in its own Worker with a time limit, and can be stopped
+- **USB drivers on Windows:** FX2 boards need WinUSB. sigNIMA explains it, and Zadig
+  does it, as for PulseView
+- **sigrok-cli** is the user's to install, and its versions differ. sigNIMA checks the
+  version it finds and says what it needs
+
+---
+
+## How it is built
+
+### Layout
+
+```
+sigNIMA/
+  Cargo.toml              Rust workspace
+  package.json            UI build (Vite)
+  crates/
+    signima-core/         no UI: devices (fx2lafw, SUMP, sigrok-cli), capture files,
+                          the edge store and its summaries, measurements, the YAML
+                          packet decoder, settings and workspace. Tested on its own
+  src-tauri/              the Tauri app: connects signima-core to the UI
+  ui/                     Svelte 5 + TypeScript; the decoder engine and the built-in
+                          decoders, in JavaScript
+  firmware/               fx2lafw's files, as sigrok publishes them, with their licence
+  docs/                   this plan
+  .github/workflows/      CI and releases
+```
+
+### How data flows
+
+```
+device -> USB or serial -> capture task -> edge store on disk (chunks + summaries)
+file   -> reader ----------------------^
+edge store -> pixel summaries -> UI waveforms
+edge store -> edges in chunks -> decoder Workers -> annotations -> rows, list, search
+```
+
+---
+
+## Risks
+
+- **Many analyzers:** each one counts as supported only when it was tried. The FX2 here
+  is tried on every release; the rest go through sigrok-cli, which tried them
+- **GPL around us:** fx2lafw and sigrok are GPL. sigNIMA links neither: fx2lafw is a file
+  sent to the board, and sigrok-cli a program it starts
+- **Decoders:** sigrok has more than 130. sigNIMA ships the common ones well, and makes
+  writing the rest easy
+- **WebKitGTK on Linux** is slower than WebView2 and Safari; the waveforms draw only what
+  is on screen
+- **Five apps with the same window code:** another copy of the window, menus and tabs to
+  keep in step by hand
+
+---
+
+## Open questions
+
+1. **fx2lafw's firmware files:** ship them in the installers, with their source named in
+   NOTICE, or download them from sigrok on the first connect? (Ship them)
+2. **Saleae Logic 8 and Pro:** only through files, or also through Logic 2's automation
+   API? (Files first)
+
+Answered in November 2026: no firmware of our own, only the standard ones; many kinds
+of analyzer, the FX2 first; protocols easy to add, from a folder.
+
+---
+
+## Roadmap
+
+### Phase 0: skeleton
+
+- [x] Plan
+- [ ] README, LICENSE.md, NOTICE, CHANGELOG, CONTRIBUTING
+- [ ] Rust workspace with `signima-core` and the Tauri app
+- [ ] The other apps' window, menus, tabs, status bar, command palette, themes, fonts
+  and the two text sizes
+- [ ] The Welcome tab with the logo, the devices found and the Donate card
+- [ ] `settings.toml` and `workspace.toml`, saved on every change
+- [ ] CI on Windows, Linux and macOS, and the release workflow
+- [ ] The name checked on crates.io, npm and the AUR
+
+Done when the installers from CI open the same window on all three OSes.
+
+### Phase 1: files and waveforms
+
+- [ ] Open `.sr`, VCD and CSV; save `.sr`, VCD and CSV
+- [ ] The edge store, with summaries for every zoom
+- [ ] Waveforms: zoom, move, channel names and colors, cursors A and B
+- [ ] Measurements: frequency, period, duty cycle, pulse width, edges
+
+Done when a 100-million-sample `.sr` from PulseView opens in seconds and zooms smoothly.
+
+### Phase 2: decoders
+
+- [ ] The JavaScript decoder API, its Workers, time limits and stacking
+- [ ] The decoders folder, read again on every change, with mistakes listed
+- [ ] UART, SPI and I2C, built in
+- [ ] Rows under the waveforms, the decoded list, search, export to CSV
+- [ ] Decode > New decoder
+
+Done when a decoder written in the folder decodes a capture with no restart.
+
+### Phase 3: packets in YAML and JSON
+
+- [ ] The packet description: types, lengths, ends, names, bit fields, CRCs
+- [ ] On UART, SPI, I2C and CAN
+- [ ] Modbus RTU as a built-in example in YAML
+
+Done when a new packet on UART takes one short file and no code.
+
+### Phase 4: FX2 boards
+
+- [ ] Find FX2 boards, load fx2lafw into them, find them again
+- [ ] 8 and 16 channels, 20 kHz to 24 MHz, captures of any length straight to disk
+- [ ] Lost transfers said; WinUSB explained on Windows
+- [ ] Tested on the FX2 board here
+
+Done when the board here captures a minute at 24 MHz with nothing lost.
+
+### Phase 5: SUMP over serial
+
+- [ ] OLS and other SUMP devices: ID, channels, rates, triggers, capture
+
+### Phase 6: sigrok-cli
+
+- [ ] Find sigrok-cli and its version; scan; capture through it
+- [ ] The devices it brings listed with their names, and what needs it said in the Welcome tab
+
+Done when a device sigNIMA has no driver for captures through sigrok-cli.
+
+### Phase 7: triggers and long captures
+
+- [ ] Edge and pattern triggers in the device where it has them, in software where not
+- [ ] Run again and again, keeping each run
+- [ ] Find a decoded value, and trigger on it in software
+
+### Phase 8: more decoders
+
+- [ ] CAN, 1-Wire, Modbus RTU, SWD, JTAG, I2S, WS2812, DHT11/DHT22, PWM and servo,
+  Manchester, USB low and full speed
+
+### Phase 9: 1.0
+
+- [ ] 1.0.0 for Windows, macOS and Linux, not signed yet
+- [ ] Help pages on the website, linked from the Help menu, the About box and the README
+
+### Later
+
+- [ ] sigrok's Python decoders through the user's own sigrok install
+- [ ] Saleae Logic 8 and Pro through Logic 2's automation API
+- [ ] Analog channels from the analyzers that have them
+- [ ] A decoded UART sent on to terNIMA
+- [ ] winget, Homebrew and Flathub
