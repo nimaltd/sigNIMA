@@ -1,7 +1,8 @@
 // The open tabs, which one is in front, and saving them to workspace.toml.
 
 import { invoke } from "@tauri-apps/api/core";
-import { CAPTURE_NAME, FILE_NAME, type TabKind } from "./new-tab";
+import { CaptureState } from "./capture.svelte";
+import { CAPTURE_NAME, type TabKind } from "./new-tab";
 import { settings } from "./settings.svelte";
 
 /** One tab, as it is saved: the same fields as `TabSetup` in workspace.rs. */
@@ -38,6 +39,8 @@ export class Tab {
   samples = $state(0);
   /** The channels captured, counted from 0; empty for all. */
   channels: number[] = $state([]);
+  /** The capture a file tab opened. */
+  readonly capture: CaptureState | null = null;
 
   constructor(setup: TabSetup) {
     this.kind = setup.kind;
@@ -47,6 +50,10 @@ export class Tab {
     this.sampleRate = setup.sample_rate ?? 0;
     this.samples = setup.samples ?? 0;
     this.channels = [...(setup.channels ?? [])];
+    if (setup.kind === "file" && this.path) {
+      this.capture = new CaptureState(this.path);
+      void this.capture.load();
+    }
   }
 
   /** The tab as it is saved. */
@@ -95,9 +102,27 @@ export async function loadWorkspace(): Promise<void> {
   changed();
 }
 
-/** Opens a new capture or capture file tab, and brings it in front. */
+/** Opens a new capture tab, and brings it in front. A capture file opens with `openCaptureFile`. */
 export function newTab(kind: TabKind): Tab {
-  const tab = new Tab({ name: freeName(kind === "device" ? CAPTURE_NAME : FILE_NAME), kind });
+  const tab = new Tab({ name: freeName(CAPTURE_NAME), kind });
+  tabs.push(tab);
+  showTab(tabs.length - 1);
+  return tab;
+}
+
+/** The last part of a path, with / or \ between its parts: "i2c.sr" for "E:\captures\i2c.sr". */
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
+/** Opens a capture file in a tab of its own, or brings in front the tab that has it open already. */
+export function openCaptureFile(path: string): Tab {
+  const open = tabs.findIndex((tab) => tab.kind === "file" && tab.path === path);
+  if (open >= 0) {
+    showTab(open);
+    return tabs[open];
+  }
+  const tab = new Tab({ name: freeName(fileName(path)), kind: "file", path });
   tabs.push(tab);
   showTab(tabs.length - 1);
   return tab;
@@ -118,6 +143,7 @@ export function closeTab(tab: Tab): void {
   if (index < 0) {
     return;
   }
+  tab.capture?.close();
   tabs.splice(index, 1);
   const after = index < view.active ? view.active - 1 : view.active;
   view.active = Math.min(after, Math.max(0, tabs.length - 1));

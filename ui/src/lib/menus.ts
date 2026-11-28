@@ -38,8 +38,12 @@ export type Menu = { title: string; items: (Item | string | null)[] };
 export type AppActions = {
   about(): void;
   exit(): void;
-  /** Opens a new capture or capture file tab. */
+  /** Opens a new capture tab. */
   newTab(kind: TabKind): void;
+  /** Asks for a capture file, and opens it in a tab. */
+  openFile(): void;
+  /** Asks where to save the capture in front, and saves it there. */
+  saveFile(): void;
   /** Opens the app's settings. */
   settings(): void;
   /** Opens the command palette. */
@@ -60,6 +64,8 @@ export function buildMenus(app: AppActions): Menu[] {
     updateSettings({ menu_font_size: Math.min(MENU_FONT_SIZE_MAX, Math.max(MENU_FONT_SIZE_MIN, size)) });
 
   const hasTab = () => activeTab() !== undefined;
+  /** The capture in front, once it is open. */
+  const capture = () => (activeTab()?.capture?.info ? activeTab()!.capture : null);
   const hasTabs = () => tabs.length > 1;
   /** An item a later phase brings: listed, greyed out, with its phase. */
   const later = (label: string, phase: number, shortcut?: string): Item => ({ label, phase, shortcut });
@@ -70,9 +76,18 @@ export function buildMenus(app: AppActions): Menu[] {
       items: [
         // The same as the + button's menu. A tab says what it will do until its phase is built.
         "New tab",
-        ...NEW_TABS.map(({ kind, label, shortcut }) => ({ label, shortcut, run: () => app.newTab(kind) })),
+        ...NEW_TABS.map(({ kind, label, shortcut }) => ({
+          label: kind === "file" ? `${label}...` : label,
+          shortcut,
+          run: () => (kind === "file" ? app.openFile() : app.newTab(kind)),
+        })),
         null,
-        later("Save capture as...", 1, keys("Ctrl+S", "Cmd+S")),
+        {
+          label: "Save capture as...",
+          shortcut: keys("Ctrl+S", "Cmd+S"),
+          enabled: () => capture() !== null,
+          run: app.saveFile,
+        },
         later("Export decoded list...", 2),
         null,
         {
@@ -108,9 +123,21 @@ export function buildMenus(app: AppActions): Menu[] {
         },
         null,
         "Waveforms",
-        later("Zoom in", 1),
-        later("Zoom out", 1),
-        later("Zoom to fit", 1),
+        { label: "Zoom in", hint: "+", enabled: () => capture() !== null, run: () => capture()?.zoom(0.5) },
+        { label: "Zoom out", hint: "-", enabled: () => capture() !== null, run: () => capture()?.zoom(2) },
+        { label: "Zoom to fit", hint: "Home", enabled: () => capture() !== null, run: () => capture()?.fit() },
+        {
+          label: "Take the cursors away",
+          hint: "Esc",
+          enabled: () => capture()?.cursorA != null || capture()?.cursorB != null,
+          run: () => {
+            const shown = capture();
+            if (shown) {
+              shown.cursorA = null;
+              shown.cursorB = null;
+            }
+          },
+        },
         later("Decoded list", 2),
         null,
         {

@@ -19,9 +19,6 @@ export type NewTab = {
 /** The name a new capture tab gets, with a number after it when it is taken. */
 export const CAPTURE_NAME = "Capture";
 
-/** The name a capture file's tab gets until a file is picked. */
-export const FILE_NAME = "Capture file";
-
 export const NEW_TABS: NewTab[] = [
   {
     kind: "device",

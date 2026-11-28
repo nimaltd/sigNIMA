@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { open, save } from "@tauri-apps/plugin-dialog";
   import About from "./lib/About.svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import MenuBar from "./lib/MenuBar.svelte";
@@ -10,11 +12,13 @@
   import StatusBar from "./lib/StatusBar.svelte";
   import TabBar from "./lib/TabBar.svelte";
   import UpdateDialog from "./lib/UpdateDialog.svelte";
+  import WaveformView from "./lib/WaveformView.svelte";
   import Welcome from "./lib/Welcome.svelte";
   import { buildMenus, isEnabled, itemForKey, menuCommands, menuForAltKey } from "./lib/menus";
   import type { Command } from "./lib/palette";
   import { loadSettings, settings, unzoomed, updateSettings } from "./lib/settings.svelte";
-  import { activeTab, loadWorkspace, newTab, showTab, tabs, view } from "./lib/tabs.svelte";
+  import { activeTab, fileName, loadWorkspace, newTab, openCaptureFile, showTab, tabs, view } from "./lib/tabs.svelte";
+  import type { TabKind } from "./lib/new-tab";
   import { appScheme } from "./lib/theme.svelte";
   import { checkForUpdate, type UpdateCheck } from "./lib/update";
 
@@ -36,10 +40,41 @@
     about: () => (aboutOpen = true),
     exit: () => void getCurrentWindow().close(),
     newTab,
+    openFile: () => void openFile(),
+    saveFile: () => void saveFile(),
     settings: () => (settingsOpen = true),
     commandPalette: openPalette,
     checkUpdates: () => void lookForUpdate(true),
   });
+
+  /** The files sigNIMA opens and saves. */
+  const CAPTURE_FILES = [
+    { name: "Capture files", extensions: ["sr", "vcd", "csv"] },
+    { name: "sigrok session", extensions: ["sr"] },
+    { name: "Value Change Dump", extensions: ["vcd"] },
+    { name: "CSV", extensions: ["csv"] },
+  ];
+
+  /** Asks for a capture file, and opens it in a tab. */
+  async function openFile() {
+    const path = await open({ title: "Open capture file", multiple: false, directory: false, filters: CAPTURE_FILES });
+    if (typeof path === "string") openCaptureFile(path);
+  }
+
+  /** Asks where to save the capture in front, as .sr, .vcd or .csv, and saves it there. */
+  async function saveFile() {
+    const capture = activeTab()?.capture;
+    if (!capture?.info) return;
+    const stem = fileName(capture.path).replace(/\.[^.]*$/, "");
+    const path = await save({ title: "Save capture as", defaultPath: `${stem}.sr`, filters: CAPTURE_FILES.slice(1) });
+    if (path) await capture.save(path);
+  }
+
+  /** What the + button and File > New tab open. */
+  function onnew(kind: TabKind) {
+    if (kind === "file") void openFile();
+    else newTab(kind);
+  }
 
   /**
    * Looks on GitHub for a newer sigNIMA. Asked from the Help menu, it says
@@ -71,6 +106,13 @@
   }
 
   onMount(() => {
+    // A capture file dropped on the window opens in a tab.
+    const dropped = getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type !== "drop") return;
+      for (const path of event.payload.paths) {
+        if (/\.(sr|vcd|csv)$/i.test(path)) openCaptureFile(path);
+      }
+    });
     const appInfo = invoke<AppInfo>("app_info").then((result) => (info = result));
     // The workspace waits for the settings, which say how much of it comes back.
     loadSettings()
@@ -82,6 +124,7 @@
       .then(() => appInfo)
       .then(() => (settings.updates.check ? lookForUpdate(false) : undefined))
       .catch((error) => console.error(error));
+    return () => void dropped.then((stop) => stop());
   });
 
   // The page and the window frame follow the theme.
@@ -125,17 +168,21 @@
 
 <div class="app">
   <MenuBar bind:this={menuBar} {menus} onclose={() => {}} />
-  <TabBar onnew={newTab} />
+  <TabBar {onnew} />
 
   <main class="pane" style:--view-size={`${unzoomed(settings.font_size)}px`}>
     {#if ready}
       {#if tabs.length === 0 || view.welcome}
-        <Welcome version={info?.version ?? ""} oncapture={() => newTab("device")} />
+        <Welcome version={info?.version ?? ""} oncapture={() => newTab("device")} onopen={() => void openFile()} />
       {/if}
       <!-- Every tab stays, hidden behind the one in front, so it keeps what it showed. -->
       {#each tabs as tab, i (tab.id)}
         <div class="slot" class:hidden={i !== view.active || view.welcome}>
-          <PlannedView {tab} />
+          {#if tab.capture}
+            <WaveformView {tab} active={i === view.active && !view.welcome} />
+          {:else}
+            <PlannedView {tab} />
+          {/if}
         </div>
       {/each}
     {/if}

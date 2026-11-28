@@ -1,0 +1,135 @@
+// A capture open in a tab: what it is, which part of it is in view, and the
+// cursors. The samples stay in Rust; the view asks for what to draw.
+
+import { invoke } from "@tauri-apps/api/core";
+
+/** The same fields as `CaptureInfo` in src-tauri's captures.rs. */
+export type CaptureInfo = {
+  id: number;
+  sample_rate: number;
+  samples: number;
+  channels: string[];
+  edges: number;
+};
+
+/** The same fields as `ChannelView` in signima-core's capture.rs. */
+export type ChannelView = {
+  level: boolean;
+  edges?: number[];
+  /** One a pixel: 0 low, 1 high, 2 one or more edges. */
+  columns?: number[];
+};
+
+/** The same fields as `Measure` in signima-core's capture.rs, in samples. */
+export type Measure = {
+  start: number;
+  end: number;
+  high: boolean;
+  period: number | null;
+  high_width: number | null;
+  low_width: number | null;
+};
+
+/** The narrowest view: this many samples across the waveforms. */
+export const MIN_SPAN = 16;
+
+export class CaptureState {
+  readonly path: string;
+  info: CaptureInfo | null = $state(null);
+  loading = $state(true);
+  problem = $state("");
+  /** A word about the last save, or why it failed. */
+  note = $state("");
+  /** The samples in view, as fractions, so a zoom stays where the pointer is. */
+  from = $state(0);
+  to = $state(1);
+  cursorA: number | null = $state(null);
+  cursorB: number | null = $state(null);
+
+  constructor(path: string) {
+    this.path = path;
+  }
+
+  async load(): Promise<void> {
+    this.loading = true;
+    this.problem = "";
+    try {
+      this.info = await invoke<CaptureInfo>("capture_open", { path: this.path });
+      this.fit();
+    } catch (error) {
+      this.problem = String(error);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** All the samples there are, or MIN_SPAN for a capture shorter than that. */
+  get total(): number {
+    return Math.max(this.info?.samples ?? 0, MIN_SPAN);
+  }
+
+  /** Seconds from the capture's start to a sample. */
+  seconds(sample: number): number {
+    return this.info ? sample / this.info.sample_rate : 0;
+  }
+
+  fit(): void {
+    this.setRange(0, this.total);
+  }
+
+  /** Zooms by `factor`, below 1 to come closer, keeping sample `at` where it is on screen. */
+  zoom(factor: number, at = (this.from + this.to) / 2): void {
+    const span = this.to - this.from;
+    const wanted = Math.min(this.total, Math.max(MIN_SPAN, span * factor));
+    const from = at - (at - this.from) * (wanted / span);
+    this.setRange(from, from + wanted);
+  }
+
+  /** Moves the view by a number of samples. */
+  pan(samples: number): void {
+    this.setRange(this.from + samples, this.to + samples);
+  }
+
+  /** Shows `from` to `to`, kept inside the capture. */
+  setRange(from: number, to: number): void {
+    const span = Math.min(this.total, Math.max(MIN_SPAN, to - from));
+    const start = Math.min(this.total - span, Math.max(0, from));
+    this.from = start;
+    this.to = start + span;
+  }
+
+  view(pixels: number): Promise<ChannelView[]> {
+    if (!this.info) return Promise.resolve([]);
+    return invoke<ChannelView[]>("capture_view", { id: this.info.id, from: this.from, to: this.to, pixels });
+  }
+
+  measure(channel: number, at: number): Promise<Measure | null> {
+    if (!this.info) return Promise.resolve(null);
+    return invoke<Measure | null>("capture_measure", { id: this.info.id, channel, at: Math.max(0, Math.round(at)) });
+  }
+
+  count(channel: number, from: number, to: number): Promise<number> {
+    if (!this.info) return Promise.resolve(0);
+    return invoke<number>("capture_count", {
+      id: this.info.id,
+      channel,
+      from: Math.max(0, Math.round(from)),
+      to: Math.max(0, Math.round(to)),
+    });
+  }
+
+  async save(path: string): Promise<void> {
+    if (!this.info) return;
+    this.note = `Saving to ${path}...`;
+    try {
+      await invoke("capture_save", { id: this.info.id, path });
+      this.note = `Saved to ${path}`;
+    } catch (error) {
+      this.note = `Not saved: ${error}`;
+    }
+  }
+
+  close(): void {
+    if (this.info) void invoke("capture_close", { id: this.info.id });
+  }
+}

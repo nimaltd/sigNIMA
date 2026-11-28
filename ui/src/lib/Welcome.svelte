@@ -11,13 +11,17 @@
   let {
     version,
     oncapture,
+    onopen,
   }: {
     version: string;
     /** Opens a new capture tab. */
     oncapture: () => void;
+    /** Asks for a capture file, and opens it. */
+    onopen: () => void;
   } = $props();
 
   const capture = NEW_TABS[0];
+  const file = NEW_TABS[1];
   const drawn = logo();
   const lastPhase = PHASES[PHASES.length - 1].number;
 </script>
@@ -61,14 +65,20 @@
   </div>
 
   <div class="lines">
-    <p class="dim">Open a tab with this button, or File &gt; New tab. Until its phase is built, a tab says what it will do.</p>
+    <p class="dim">Open a capture file with this button, File &gt; New tab, or by dropping it on this window.</p>
     <p class="dim">No firmware of its own: each analyzer works with the firmware it already uses.</p>
   </div>
 
-  <button class="btn primary open" onclick={oncapture}>
-    New capture
-    {#if capture.shortcut}<span class="key">{shortcutLabel(capture.shortcut)}</span>{/if}
-  </button>
+  <div class="buttons">
+    <button class="btn primary open" onclick={onopen}>
+      Open capture file...
+      {#if file.shortcut}<span class="key">{shortcutLabel(file.shortcut)}</span>{/if}
+    </button>
+    <button class="btn open" onclick={oncapture}>
+      New capture
+      {#if capture.shortcut}<span class="key">{shortcutLabel(capture.shortcut)}</span>{/if}
+    </button>
+  </div>
 </div>
 
 <style>
@@ -167,8 +177,14 @@
     white-space: nowrap;
   }
 
-  .open {
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: 18px;
+  }
+
+  .open {
     font-family: var(--font-ui);
     font-size: 13px;
   }

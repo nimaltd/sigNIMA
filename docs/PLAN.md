@@ -290,8 +290,8 @@ of analyzer, the FX2 first; protocols easy to add, from a folder.
 - [x] New tab: Capture and Open capture file; until its phase is built, a tab says
   what it will do and when it comes
 - [x] `settings.toml` and `workspace.toml`, saved on every change
-- [ ] CI on Windows, Linux and macOS, and the release workflow: written, not run on
-  GitHub yet
+- [x] CI on Windows, Linux and macOS, green on the first push; the release workflow
+  runs with the first tag
 - [x] The name checked: nothing called signima on crates.io, npm or the AUR
   (November 2026)
 
@@ -299,12 +299,17 @@ Done when the installers from CI open the same window on all three OSes.
 
 ### Phase 1: files and waveforms
 
-- [ ] Open `.sr`, VCD and CSV; save `.sr`, VCD and CSV
-- [ ] The edge store, with summaries for every zoom
-- [ ] Waveforms: zoom, move, channel names and colors, cursors A and B
-- [ ] Measurements: frequency, period, duty cycle, pulse width, edges
+- [x] Open `.sr`, VCD and CSV; save `.sr`, VCD and CSV
+- [x] The edge store: each channel's edges, in memory for now, and what a pixel holds
+  found by a binary search, which every zoom can ask for (on disk with Phase 4's long
+  captures)
+- [x] Waveforms: zoom, move, channel names and colors, cursors A and B
+- [x] Measurements: frequency, period, duty cycle, pulse width, edges
 
 Done when a 100-million-sample `.sr` from PulseView opens in seconds and zooms smoothly.
+One made by `examples/make_capture.rs` in sigrok's layout, 100 million samples at
+24 MHz with 9 million edges, reads in 0.2 s and zooms at once. Not yet tried with a
+file PulseView wrote itself.
 
 ### Phase 2: decoders
 

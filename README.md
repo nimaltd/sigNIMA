@@ -13,8 +13,9 @@ of terNIMA, netNIMA, bleNIMA and libNIMA: the same look, the same menus and tabs
 
 ## 🚧 Where it is
 
-sigNIMA is at Phase 0 of the [plan](docs/PLAN.md): the window, its menus, tabs and
-settings. It captures and decodes nothing yet. What changed is in
+sigNIMA is at Phase 1 of the [plan](docs/PLAN.md): it opens and saves capture files
+(sigrok's `.sr`, VCD and CSV) and shows them as waveforms, with cursors and
+measurements. It captures from no device and decodes nothing yet. What changed is in
 [CHANGELOG.md](CHANGELOG.md).
 
 ---

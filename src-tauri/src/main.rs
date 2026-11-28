@@ -5,6 +5,7 @@
 // No console window next to the app in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod captures;
 mod window;
 
 use std::path::PathBuf;
@@ -123,6 +124,7 @@ fn main() {
                 path: workspace,
             });
             app.manage(window::Unsaved::default());
+            app.manage(captures::Captures::default());
             if let Some(main) = app.get_webview_window("main") {
                 // Before the window shows, so it never changes size in sight.
                 window::set_menu_font_size(&main, menu_font_size);
@@ -142,6 +144,12 @@ fn main() {
             set_settings,
             get_workspace,
             set_workspace,
+            captures::capture_open,
+            captures::capture_view,
+            captures::capture_measure,
+            captures::capture_count,
+            captures::capture_save,
+            captures::capture_close,
         ])
         .run(tauri::generate_context!())
         .expect("sigNIMA could not start");

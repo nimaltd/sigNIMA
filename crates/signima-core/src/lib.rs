@@ -3,6 +3,8 @@
 //! The devices, capture files, sample data, config and decoders' data live
 //! here, apart from the window, so they can be tested on their own.
 
+pub mod capture;
+pub mod files;
 pub mod settings;
 mod tomlfile;
 pub mod workspace;
