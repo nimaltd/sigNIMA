@@ -49,9 +49,13 @@ How to use it is in the [help](https://nimaltd.github.io/signima/help/), and wha
 - **Waveforms** from the whole capture down to single samples, quick on a billion:
   cursors, the time and frequency between them, each pulse's width, period and duty
   cycle, signals shown double height, and channels named as you wire them: "D1 UART TX".
-- **Decode** UART, SPI, QSPI, I2C, I2S, CAN and CAN FD, USB, SWD, JTAG, 1-Wire,
-  DHT11/DHT22, WS2812, PWM and servo, Manchester, Modbus RTU and the ADS1299, stacked
-  one on another, in rows under the waveforms and in a list to search and export.
+- **Decode** 55 protocols, devices and chips, stacked one on another, in rows under
+  the waveforms and in a list to search and export: UART, SPI, QSPI, I2C, I3C, I2S, CAN
+  and CAN FD, LIN, USB, USB Power Delivery, SDIO, MDIO, SWD, JTAG, 1-Wire, PS/2,
+  Wiegand, IR remotes, DMX512, DShot, SMBus and PMBus, CANopen, J1939, MIDI, S.BUS, AT
+  commands, Modbus RTU and more; and chips such as SPI flash, SD cards, the nRF24L01+,
+  SX127x LoRa, MCP2515, TFT and OLED displays, BME280, MPU-6050, DS3231, INA219,
+  SHT3x, ADS1115, HX711, the TMC2209, GPS receivers' NMEA and TI's ADS1299.
 - **Protocols from [sigNIMA-addon](https://github.com/nimaltd/sigNIMA-addon):**
   installed with sigNIMA, and updated from inside it with no new release.
 - **Your own protocols** from a folder: a packet on UART, SPI, I2C or CAN in a few

@@ -1,7 +1,7 @@
 // Run with npm test: Node runs TypeScript as it is.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { compareVersions, groupOf, type Protocol, readIndex, sha256, standing, versionOf } from "./addons.ts";
 
@@ -37,11 +37,14 @@ test("a protocol stands as installed, to update, to install, or out of reach", (
 test("the index the installer holds is read, and each file is as its checksum says", async () => {
   const root = new URL("../../../addons/", import.meta.url);
   const protocols = readIndex(JSON.parse(readFileSync(new URL("index.json", root), "utf8")));
-  // The four sigNIMA was first built with, Phase 8's, and the ADS1299.
-  assert.deepEqual(
-    protocols.map((protocol) => protocol.id),
-    ["ads1299", "can", "dht", "i2c", "i2s", "jtag", "manchester", "modbus-rtu", "onewire", "pwm", "qspi", "spi", "swd", "uart", "usb", "ws2812"],
-  );
+  const ids = protocols.map((protocol) => protocol.id);
+  // The four sigNIMA was first built with, Phase 8's and the ADS1299, among the rest.
+  for (const id of ["ads1299", "can", "dht", "i2c", "i2s", "jtag", "manchester", "modbus-rtu", "onewire", "pwm", "qspi", "spi", "swd", "uart", "usb", "ws2812"]) {
+    assert.ok(ids.includes(id), id);
+  }
+  // One for each folder, none twice.
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.length, readdirSync(new URL("protocols/", root)).length);
   for (const protocol of protocols) {
     const bytes = readFileSync(new URL(protocol.file, root));
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;

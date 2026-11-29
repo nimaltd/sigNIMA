@@ -5,7 +5,7 @@
 export default {
   id: "i2c",
   name: "I2C",
-  version: "1.0.0",
+  version: "1.0.1",
   signima: "0.0.1",
   description: "Two-wire bus: SCL and SDA, 7-bit addresses",
   channels: [
@@ -34,7 +34,8 @@ export default {
       for (;;) {
         const { at: now, pins, matched } = yield [{ scl: "rise" }, START, STOP];
         if (matched[1] || matched[2]) {
-          if (count > 0) s.put(first, now, "errors", `${count} bits, then a ${matched[1] ? "start" : "stop"}`);
+          // A stop or a repeated start comes with a clock of its own: SCL rises, then SDA changes.
+          if (count > 1) s.put(first, now, "errors", `${count - 1} bits, then a ${matched[1] ? "start" : "stop"}`);
           at = now;
           again = matched[1];
           if (matched[2]) {

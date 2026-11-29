@@ -3,6 +3,18 @@
   "version": 1,
   "protocols": [
     {
+      "id": "ads1115",
+      "name": "ADS1115 / ADS1015",
+      "description": "TI ADS111x and ADS101x ADCs on I2C: configuration, and each conversion in volts",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/ads1115/ads1115.js",
+      "size": 4912,
+      "sha256": "a58fce835ce3734a4b951270aa4e5d0ee944ae5c21490c9550f4e31b9f9cd0c8"
+    },
+    {
       "id": "ads1299",
       "name": "ADS1299",
       "description": "TI ADS1299 EEG front end on SPI: commands, registers, and each channel in µV",
@@ -15,6 +27,29 @@
       "sha256": "6013fd625d2a06d944892bddbed480d3a55bc122eced0f79628aaacb920b31ca"
     },
     {
+      "id": "at-commands",
+      "name": "AT commands",
+      "description": "AT commands to modems and modules on UART: commands, responses, OK and ERROR, and unsolicited results",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "uart",
+      "file": "protocols/at-commands/at-commands.js",
+      "size": 2451,
+      "sha256": "0f49e3a9a163168b863c7e774025dc5389f965f2c35193d8c44dfe7353e9c618"
+    },
+    {
+      "id": "bme280",
+      "name": "BME280 / BMP280",
+      "description": "Bosch BME280 and BMP280 on I2C: settings, and temperature, pressure and humidity with the chip's calibration",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/bme280/bme280.js",
+      "size": 7915,
+      "sha256": "fd645c3f8551385842800f2c5380959b8999958a4d137dc20e64c87b305843d1"
+    },
+    {
       "id": "can",
       "name": "CAN",
       "description": "CAN 2.0A/B and CAN FD frames from a transceiver's RX: IDs, data and the CRC",
@@ -23,6 +58,17 @@
       "file": "protocols/can/can.js",
       "size": 9417,
       "sha256": "fe16301f1d809d1d7aa83f45514e59c1fc1531df2768315dea2c06ebc0e92540"
+    },
+    {
+      "id": "canopen",
+      "name": "CANopen",
+      "description": "CANopen on CAN: NMT, SYNC, EMCY, PDOs, heartbeats, and SDOs with objects and abort codes",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "can",
+      "file": "protocols/canopen/canopen.js",
+      "size": 7319,
+      "sha256": "f136a7e1f2a0c171fe82a8b07374c077e295694ef180755180f2b0e3d6d1b2fe"
     },
     {
       "id": "dht",
@@ -36,14 +82,92 @@
       "sha256": "c864d523ccc8a145d746465eadc16304b96265909def990d057826d7fe6653db"
     },
     {
+      "id": "dmx512",
+      "name": "DMX512",
+      "description": "DMX512 lighting from an RS-485 RX: break, MAB, start code, and each slot's value",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/dmx512/dmx512.js",
+      "size": 3075,
+      "sha256": "54659c3e9c3a06fc26bfc8f0a1e9c666440a733de990f1d7cdecc5062be201de"
+    },
+    {
+      "id": "ds3231",
+      "name": "DS3231 / DS1307 RTC",
+      "description": "DS3231, DS3232 and DS1307 real-time clocks on I2C: time and date, alarms, control, status, temperature",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/ds3231/ds3231.js",
+      "size": 6298,
+      "sha256": "693450b1f83170e1377501fe134c06b3f2f869163e4c4cb26092126963526f7e"
+    },
+    {
+      "id": "dshot",
+      "name": "DShot",
+      "description": "DShot150 to 1200 to ESCs: throttle, commands, telemetry bit and CRC; bidirectional too",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/dshot/dshot.js",
+      "size": 4447,
+      "sha256": "ff05d34cdd671776c86da32a56eb0a2e1d429bab2474ad669d56316116f1e5af"
+    },
+    {
+      "id": "eeprom-24cxx",
+      "name": "EEPROM 24Cxx",
+      "description": "I2C EEPROMs, 24C01 to 24CM02: writes, random and current-address reads, and write-cycle polling",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/eeprom-24cxx/eeprom-24cxx.js",
+      "size": 5572,
+      "sha256": "b00105aac52a437e53eed0cd8b94d3f3c46ab5f66fcbd53f6eb9e1c767dec270"
+    },
+    {
+      "id": "enc28j60",
+      "name": "ENC28J60",
+      "description": "Microchip ENC28J60 Ethernet controller on SPI: opcodes, banked registers, PHY registers and frames",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "spi",
+      "group": "device",
+      "file": "protocols/enc28j60/enc28j60.js",
+      "size": 9305,
+      "sha256": "45685965cd9b75c1f73c39b07adb0dbba065fb0cf0a973966668a1ad707ed9e9"
+    },
+    {
+      "id": "hd44780",
+      "name": "HD44780 LCD",
+      "description": "HD44780 character LCDs in 4 or 8 bits: instructions, cursor moves, text and the busy flag",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "group": "device",
+      "file": "protocols/hd44780/hd44780.js",
+      "size": 4776,
+      "sha256": "499c47468467ea6a2c8c8e83adc1bb0071b2e148f6f296492cb3e187b5fff095"
+    },
+    {
+      "id": "hx711",
+      "name": "HX711",
+      "description": "HX711 load-cell ADC on PD_SCK and DOUT: each 24-bit reading, the next gain and channel, and weight",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "group": "device",
+      "file": "protocols/hx711/hx711.js",
+      "size": 3584,
+      "sha256": "5465739b0928d21f68a933001be27bbfd3a674b0720058180dd6c16d467b852a"
+    },
+    {
       "id": "i2c",
       "name": "I2C",
       "description": "Two-wire bus: SCL and SDA, 7-bit addresses",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "signima": "0.0.1",
       "file": "protocols/i2c/i2c.js",
-      "size": 2377,
-      "sha256": "3496eba4b8d682430488cb2d1fa8d80960e1096252b743c5939243e99035854b"
+      "size": 2481,
+      "sha256": "8cc2a15f3845b726f9ca9a0c5fda6c2cea28c71fef17ee0b53efaebbe7a764a7"
     },
     {
       "id": "i2s",
@@ -56,6 +180,61 @@
       "sha256": "24cf28c59bbf525a5fba3d679030939a854c915f99bd1099f7c074884e1b8307"
     },
     {
+      "id": "i3c",
+      "name": "I3C",
+      "description": "MIPI I3C SDR on SCL and SDA: addresses, CCCs, T-bits, and dynamic address assignment",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/i3c/i3c.js",
+      "size": 7525,
+      "sha256": "6ab0758608e6d30cea621f8054adc1d8d164e4f4fb8671ca349307d58d358075"
+    },
+    {
+      "id": "ina219",
+      "name": "INA219 / INA226",
+      "description": "TI INA219 and INA226 power monitors on I2C: shunt and bus voltage, current and power",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/ina219/ina219.js",
+      "size": 6435,
+      "sha256": "064df317d8abacfd6922ba1207733433bccaf704e959f6f8a2ed5fc5e26d72cf"
+    },
+    {
+      "id": "io-expander",
+      "name": "I/O expander (PCF8574, MCP23017)",
+      "description": "PCF8574, PCF8574A, PCF8575, MCP23017 and MCP23008 on I2C: pins written and read, registers by name",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/io-expander/io-expander.js",
+      "size": 5409,
+      "sha256": "b891ea75bb5b75f79a521888ac73c2e85cd78f9b0a9a45737cee9153a4fb1e8a"
+    },
+    {
+      "id": "ir-remote",
+      "name": "IR remote (NEC, RC5)",
+      "description": "Infrared remotes from a receiver's output: NEC, extended NEC, Samsung and RC5 codes",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/ir-remote/ir-remote.js",
+      "size": 5832,
+      "sha256": "6b9c8181dcee9581b04bf87232f05fb48cf5312bbdf3cdf9e4b9158221f5a844"
+    },
+    {
+      "id": "j1939",
+      "name": "J1939",
+      "description": "SAE J1939 on CAN: PGNs, sources and destinations, values in units, transport protocol and DM1 codes",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "can",
+      "file": "protocols/j1939/j1939.js",
+      "size": 8844,
+      "sha256": "460019d7e9cc7021278ad9a50fa7ec6312536084523ad1194e318544a6025b7f"
+    },
+    {
       "id": "jtag",
       "name": "JTAG",
       "description": "IEEE 1149.1 JTAG: the TAP's states, and the IR and DR shifted in and out",
@@ -66,6 +245,16 @@
       "sha256": "60bb8133cf2ae17efbab25d4bb2a788efdd21e7763edea5a21a65120b4a7e0ea"
     },
     {
+      "id": "lin",
+      "name": "LIN",
+      "description": "LIN bus frames from a transceiver's RX: break, sync, protected ID, data and checksum",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/lin/lin.js",
+      "size": 6340,
+      "sha256": "44d309278ee456881b1a8e25a9f7e57e1e31197e4885ba68ea73bcf1bd7b45d9"
+    },
+    {
       "id": "manchester",
       "name": "Manchester",
       "description": "Manchester-coded bits, and words of them: IEEE 802.3 or G. E. Thomas",
@@ -74,6 +263,51 @@
       "file": "protocols/manchester/manchester.js",
       "size": 4163,
       "sha256": "5275f9b3558bbdb6a86938c47aafb67ab979d5d742b780e6afd63fe4d4949f0c"
+    },
+    {
+      "id": "max7219",
+      "name": "MAX7219 / MAX7221",
+      "description": "MAX7219 and MAX7221 LED drivers on SPI: digits, intensity, scan limit, shutdown, chained chips",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "spi",
+      "group": "device",
+      "file": "protocols/max7219/max7219.js",
+      "size": 3579,
+      "sha256": "0d60dc9927d6fea6aa8d629cf6e82e38fb7d82457f020f6113744c3870b70a84"
+    },
+    {
+      "id": "mcp2515",
+      "name": "MCP2515",
+      "description": "Microchip MCP2515 CAN controller on SPI: instructions, registers and CAN frames",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "spi",
+      "group": "device",
+      "file": "protocols/mcp2515/mcp2515.js",
+      "size": 9759,
+      "sha256": "794b69831d3cc0dd78cb51ec968ba3325084e06c5d66c8d0f3d7eed27d6b1d37"
+    },
+    {
+      "id": "mdio",
+      "name": "MDIO",
+      "description": "Ethernet PHY management, clause 22 and 45, on MDC and MDIO: reads and writes, with register names",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/mdio/mdio.js",
+      "size": 5160,
+      "sha256": "9003a02924318fe089f36f8a97c74bf621d11fc4afda5fa84084bf33eb54fae2"
+    },
+    {
+      "id": "midi",
+      "name": "MIDI",
+      "description": "MIDI 1.0 on UART at 31250 baud: notes, controllers, programs, pitch bend, SysEx and real-time",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "uart",
+      "file": "protocols/midi/midi.js",
+      "size": 5638,
+      "sha256": "74e08d6908e1d0ce8639573440efcdf8f2aabc63b28e8a66f2a2e722713fbea5"
     },
     {
       "id": "modbus-rtu",
@@ -87,6 +321,42 @@
       "sha256": "ebd54dfffb8423b5cc68d4f3e70c73b94af539daaab8c28a7262f99ea9478a19"
     },
     {
+      "id": "mpu6050",
+      "name": "MPU-6050 / MPU-6500 / MPU-9250",
+      "description": "InvenSense motion sensors on I2C: registers, and acceleration, rotation and temperature at the full scale set",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/mpu6050/mpu6050.js",
+      "size": 6989,
+      "sha256": "a7fa2e1cb26ef52d91f4de64264cc2c6a15c486cf69df5801cc502fa6f4ad4c9"
+    },
+    {
+      "id": "nmea0183",
+      "name": "NMEA 0183 (GPS)",
+      "description": "GPS and GNSS sentences on UART: checksums, and time, position, fix, satellites and speed",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "uart",
+      "group": "device",
+      "file": "protocols/nmea0183/nmea0183.js",
+      "size": 5122,
+      "sha256": "f067c281641915aa0ea50faef2dda55c7e290d4e15c94c14764a66d2fbb07955"
+    },
+    {
+      "id": "nrf24l01",
+      "name": "nRF24L01+",
+      "description": "Nordic nRF24L01+ radio on SPI: commands, registers, payloads and STATUS",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "spi",
+      "group": "device",
+      "file": "protocols/nrf24l01/nrf24l01.js",
+      "size": 8192,
+      "sha256": "20cff1a3cd4060b0fcd2a590d0886a05caf95bbbec933845e0d3b430ada10b07"
+    },
+    {
       "id": "onewire",
       "name": "1-Wire",
       "description": "Dallas/Maxim 1-Wire: resets, presence, ROM codes and commands",
@@ -95,6 +365,16 @@
       "file": "protocols/onewire/onewire.js",
       "size": 5542,
       "sha256": "0852617331e4909ac3dcb1aab6a341cc9b4eb9a2b0a8ef26e863f47fd57d9f72"
+    },
+    {
+      "id": "ps2",
+      "name": "PS/2",
+      "description": "PS/2 keyboards and mice on CLK and DATA: both directions, parity checked, keys by name",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/ps2/ps2.js",
+      "size": 7140,
+      "sha256": "3e8557ab772bf385732503a12204b248bbbf95a70b4160f9f6ab32471cadfbd9"
     },
     {
       "id": "pwm",
@@ -117,6 +397,72 @@
       "sha256": "122a89f851eec2635e8b54d400ed4b9c0a31a6af783c96cdce0e12d0c24f7bff"
     },
     {
+      "id": "quadrature",
+      "name": "Quadrature encoder",
+      "description": "A quadrature encoder's A, B and index: position, direction and speed",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/quadrature/quadrature.js",
+      "size": 2804,
+      "sha256": "d11a0269530bf62170795fac3c6ec91a9287a0da669dbbca7f81797d58ce900a"
+    },
+    {
+      "id": "sbus",
+      "name": "S.BUS (RC receivers)",
+      "description": "S.BUS on UART at 100000 8E2 inverted: 16 channels, digital channels, frame lost and failsafe",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "uart",
+      "file": "protocols/sbus/sbus.js",
+      "size": 2834,
+      "sha256": "47788591035ca3a8636f6907d55147ffbe745fb1b8fe4dd6f058767e8f79cb7a"
+    },
+    {
+      "id": "sd-spi",
+      "name": "SD card (SPI mode)",
+      "description": "SD cards in SPI mode: commands, responses, data blocks with CRC16, CID and CSD",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "spi",
+      "group": "device",
+      "file": "protocols/sd-spi/sd-spi.js",
+      "size": 12951,
+      "sha256": "e002d7e6a9308cd937096174d822477d69a755d17f0f75cb4a0f23d209aa115a"
+    },
+    {
+      "id": "sdio",
+      "name": "SDIO / SD (native mode)",
+      "description": "SD, SDIO and eMMC in native mode on CLK, CMD and DAT0-3: commands, responses, CRCs and data blocks",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/sdio/sdio.js",
+      "size": 13258,
+      "sha256": "ad871784e7ab524e30afb0412a1b267e719b056df9aeb9d92a1db3f9f89674d3"
+    },
+    {
+      "id": "sht3x",
+      "name": "SHT3x / SHT4x",
+      "description": "Sensirion SHT3x and SHT4x on I2C: commands, °C and %RH with each CRC checked, status and serial",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/sht3x/sht3x.js",
+      "size": 6194,
+      "sha256": "9a6c9a7d576fb7c2e8c44fff46c1714a4ea074c0901574cce79beb046bac7161"
+    },
+    {
+      "id": "smbus",
+      "name": "SMBus / PMBus",
+      "description": "SMBus transactions on I2C with the PEC checked; PMBus and Smart Battery commands by name, with their values",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "file": "protocols/smbus/smbus.js",
+      "size": 11061,
+      "sha256": "5e823b903ed431af5d1af428e2404199f9541ae0bebd6dd43fe2fe51d4499440"
+    },
+    {
       "id": "spi",
       "name": "SPI",
       "description": "Serial Peripheral Interface: SCK, MOSI, MISO and CS",
@@ -127,6 +473,40 @@
       "sha256": "7ef4b00ba60b668083130944be5a7f1e8d61301de3ffb983c86554c25342a104"
     },
     {
+      "id": "spi-flash",
+      "name": "SPI flash (25 series, W25Q)",
+      "description": "SPI NOR flash: reads, programs, erases, status registers and the JEDEC ID",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "spi",
+      "group": "device",
+      "file": "protocols/spi-flash/spi-flash.js",
+      "size": 9395,
+      "sha256": "45de9153e0e133d50c87b27d2ca1637b5f67aea37be87363b8eba60c8533e729"
+    },
+    {
+      "id": "ssd1306",
+      "name": "SSD1306 / SH1106 OLED",
+      "description": "SSD1306 and SH1106 OLED controllers on I2C: commands, parameters, and display data by page and column",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "i2c",
+      "group": "device",
+      "file": "protocols/ssd1306/ssd1306.js",
+      "size": 7503,
+      "sha256": "49e83f53c4f0191f256f749f1d0d76f9e75e08613001ab8f745663a2330993d5"
+    },
+    {
+      "id": "step-dir",
+      "name": "STEP / DIR",
+      "description": "Stepper drivers' STEP, DIR and EN: position, direction, step rate or rpm",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/step-dir/step-dir.js",
+      "size": 2156,
+      "sha256": "223b13ed81a31daa2ccc485bbd9ab13f5d3ba18ea74176b99c93854c8739bbdc"
+    },
+    {
       "id": "swd",
       "name": "SWD",
       "description": "ARM Serial Wire Debug: requests, ACKs, data, and the registers they reach",
@@ -135,6 +515,42 @@
       "file": "protocols/swd/swd.js",
       "size": 4983,
       "sha256": "7a122a60e286d2c57f0bb069e47d5b8781be62ee1447f59db2e0f1e8e17e3dab"
+    },
+    {
+      "id": "sx127x",
+      "name": "SX127x LoRa (SX1276, RFM95)",
+      "description": "Semtech SX1276/77/78/79 radios on SPI: registers, frequency, modes and the FIFO",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "spi",
+      "group": "device",
+      "file": "protocols/sx127x/sx127x.js",
+      "size": 8100,
+      "sha256": "6ddb5fc3d7ce3efaec2820f61988fab85e5a83b12c26c7da02c294028c37056c"
+    },
+    {
+      "id": "tft-spi",
+      "name": "TFT display (ILI9341, ST7735, ST7789)",
+      "description": "SPI TFT displays with MIPI DCS commands, D/C read beside SPI: commands, window, format and pixels",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "spi",
+      "group": "device",
+      "file": "protocols/tft-spi/tft-spi.js",
+      "size": 5827,
+      "sha256": "11355a6e9838136a79dbf2c02b01691644196a423799765e74ecff68b1a09b10"
+    },
+    {
+      "id": "tmc2209",
+      "name": "TMC2209 / TMC2208",
+      "description": "Trinamic TMC2209 and TMC2208 stepper drivers on their UART: writes, reads and replies with the CRC checked",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "on": "uart",
+      "group": "device",
+      "file": "protocols/tmc2209/tmc2209.js",
+      "size": 5723,
+      "sha256": "3b291d3cdf026757226ca7756724d0d461e669449c60aa9b7210aaad20b6480c"
     },
     {
       "id": "uart",
@@ -155,6 +571,26 @@
       "file": "protocols/usb/usb.js",
       "size": 7711,
       "sha256": "232f5fb63c36cba90944df6c9da547419e1ea7c1979aad8c73135d4d3748e0fe"
+    },
+    {
+      "id": "usb-pd",
+      "name": "USB Power Delivery",
+      "description": "USB PD on a CC line: BMC, SOP, messages, capabilities with each PDO, requests and the CRC-32",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/usb-pd/usb-pd.js",
+      "size": 9126,
+      "sha256": "d944aecb31b9b2bd34971d76c304f5a4a1ea700a66a2305d45cb2e5fbe530c1e"
+    },
+    {
+      "id": "wiegand",
+      "name": "Wiegand",
+      "description": "Wiegand card and keypad readers on D0 and D1: 26, 34 and 37-bit cards, keys, parity checked",
+      "version": "1.0.0",
+      "signima": "1.0.0",
+      "file": "protocols/wiegand/wiegand.js",
+      "size": 3779,
+      "sha256": "234612bd723501119b4aa7526f0ed112976918645b96e7cafb3ff02f4e769311"
     },
     {
       "id": "ws2812",

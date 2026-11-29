@@ -5,6 +5,22 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- 39 more protocols, devices and chips from sigNIMA-addon, installed with the
+  others: I3C, LIN, USB Power Delivery, SDIO and SD in native mode, MDIO, PS/2,
+  Wiegand, IR remotes, DMX512, DShot, quadrature encoders and STEP/DIR; SMBus and
+  PMBus, AT commands, MIDI, S.BUS, CANopen and J1939 on top of a protocol; HD44780
+  LCDs and the HX711; and chips on SPI (SPI flash, nRF24L01+, SD cards, MCP2515,
+  SX127x, TFT displays, MAX7219, ENC28J60), on I2C (24Cxx EEPROMs, SSD1306, BME280,
+  MPU-6050, DS3231, INA219, SHT3x, ADS1115, I/O expanders) and on UART (NMEA 0183,
+  TMC2209).
+
+### Fixed
+
+- I2C no longer shows an error at each stop and repeated start: the clock each one
+  has of its own was taken for a bit.
+
 ## [1.0.0] - 2026-11-29
 
 The first release.
