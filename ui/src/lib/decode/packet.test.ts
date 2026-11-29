@@ -129,6 +129,28 @@ test("on I2C, each transaction is a packet of its own", () => {
   assert.deepEqual(texts(result, "packets"), ["register=0x00 value=42", "register=0x01 value=127"]);
 });
 
+test("on CAN, each frame's data is a packet, from the IDs asked for", () => {
+  // Frames as the CAN decoder hands them on: a temperature in tenths of a degree and a mode, from ID 0x120.
+  const frame = (at: number, id: number, data: number[]): Output => ({
+    start: at,
+    end: at + 100,
+    value: { kind: "frame", id, ext: false, rtr: false, fd: false, data },
+  });
+  const input = [frame(0, 0x120, [0x01, 0x2c, 2]), frame(200, 0x300, [9, 9, 9]), frame(400, 0x120, [0xff, 0x9c, 1])];
+  const text = `
+name: Sensor
+on: can
+ids: [0x120]
+endian: big
+frame:
+  - temperature: i16
+  - mode: { type: u8, names: { 1: idle, 2: run } }
+`;
+  const result = decode(text, input);
+  assert.equal(result.problem, undefined);
+  assert.deepEqual(texts(result, "packets"), ["temperature=300 mode=run", "temperature=-100 mode=idle"]);
+});
+
 test("a description that is wrong says where", () => {
   assert.throws(() => describe("name: X\non: uart\nframe: [ { a: u8 }\n", "x.yaml"), /line \d+/);
   assert.throws(() => describe("name: X\non: uart\nframe:\n  - a: u12\n", "x.yaml"), /frame item 1 \(a\): a type of u12/);

@@ -1,6 +1,6 @@
 # Writing a decoder
 
-Most protocols are bytes on a UART, SPI or I2C: for those, a few lines of YAML
+Most protocols are bytes on a UART, SPI, I2C or CAN: for those, a few lines of YAML
 or JSON say what a packet looks like, with no code. See
 [Packets in YAML or JSON](#packets-in-yaml-or-json). For anything else, a
 decoder is one JavaScript file.
@@ -122,7 +122,7 @@ from. Modbus RTU is written this way: see its
 
 ```yaml
 name: My sensor packet
-on: uart                 # uart, spi or i2c
+on: uart                 # uart, spi, i2c or can
 gap: 3.5 chars           # a pause this long ends a packet
 frame:
   - sync: 0xAA
@@ -146,9 +146,11 @@ frame:
 At the top:
 
 - `name`, and `id`, a word, which is the file's name when it is left out.
-- `on`: `uart`, `spi` or `i2c`. On SPI, `line: mosi` (the default) or
+- `on`: `uart`, `spi`, `i2c` or `can`. On SPI, `line: mosi` (the default) or
   `line: miso` picks the bytes; a released chip select ends a packet. On I2C,
-  each transaction is a packet, and the address is not one of its bytes.
+  each transaction is a packet, and the address is not one of its bytes. On CAN,
+  each frame's data is a packet, and `ids: 0x120` or `ids: [0x120, 0x121]` takes
+  only the frames with those IDs.
 - `gap`: a pause that ends a packet: `3.5 chars`, in the bytes' own length, or
   `2 ms`, `500 us`.
 - `end`: bytes that end a packet, such as `[0x0D, 0x0A]`. They are not part of

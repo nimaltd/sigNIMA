@@ -49,6 +49,8 @@ export type Description = {
   on: string;
   /** For SPI: which line's bytes. */
   line?: "mosi" | "miso";
+  /** For CAN: the frames whose data is a packet, by ID; all when not given. */
+  ids?: number[];
   /** A pause this long ends a packet: in characters of the bytes underneath, or in seconds. */
   gap?: { value: number; unit: "chars" | "s" };
   /** Bytes that end a packet, not part of its fields. */
@@ -216,6 +218,12 @@ function field(item: unknown, index: number, endian: Endian): Field {
   );
 }
 
+/** CAN IDs, one or a list: `0x123` or `[0x100, 0x101]`. */
+function idsOf(value: unknown): number[] {
+  const list = Array.isArray(value) ? value : [value];
+  return list.map((item) => number(item, "ids"));
+}
+
 /** Reads a packet description from YAML or JSON. `file` names a decoder without an id. */
 export function describe(text: string, file: string): Description {
   const data = parseYaml(text) as Record<string, unknown> | null;
@@ -223,7 +231,7 @@ export function describe(text: string, file: string): Description {
   const id = typeof data.id === "string" ? data.id : file.replace(/\.[^.]*$/, "").replace(/[^a-z0-9_-]+/gi, "-");
   if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id)) throw new Error("its id must be a word, such as my-sensor");
   if (typeof data.name !== "string" || data.name.trim() === "") throw new Error("it has no name");
-  if (typeof data.on !== "string") throw new Error("it says no decoder to sit on: on: uart, spi or i2c");
+  if (typeof data.on !== "string") throw new Error("it says no decoder to sit on: on: uart, spi, i2c or can");
   if (!Array.isArray(data.frame) || data.frame.length === 0) throw new Error("its frame lists no fields");
   const endian: Endian = data.endian === "big" ? "big" : "little";
   const frame = data.frame.map((item, index) => field(item, index, endian));
@@ -255,6 +263,7 @@ export function describe(text: string, file: string): Description {
     line: data.line === "miso" ? "miso" : data.on.toLowerCase() === "spi" ? "mosi" : undefined,
     gap,
     end: data.end === undefined ? undefined : bytesOf(data.end, "end"),
+    ids: data.ids === undefined ? undefined : idsOf(data.ids),
     frame,
   };
 }
@@ -274,7 +283,18 @@ function runsOf(description: Description, s: Session): Byte[][] {
     } else if (value && typeof value === "object") {
       const fields = value as Record<string, unknown>;
       if (fields.release || fields.kind === "start" || fields.kind === "stop" || fields.kind === "address") cut();
-      else if (fields.kind === "data" && typeof fields.value === "number") {
+      else if (fields.kind === "frame" && Array.isArray(fields.data)) {
+        // A CAN frame's data is a packet of its own, when its ID is one asked for.
+        cut();
+        if (!description.ids || description.ids.includes(Number(fields.id))) {
+          const data = fields.data as number[];
+          const step = (item.end - item.start) / Math.max(1, data.length);
+          data.forEach((value, index) => {
+            runs[runs.length - 1].push({ start: item.start + index * step, end: item.start + (index + 1) * step, value });
+          });
+        }
+        cut();
+      } else if (fields.kind === "data" && typeof fields.value === "number") {
         runs[runs.length - 1].push({ start: item.start, end: item.end, value: fields.value });
       } else if (description.line && typeof fields[description.line] === "number") {
         runs[runs.length - 1].push({ start: item.start, end: item.end, value: fields[description.line] as number });

@@ -342,7 +342,7 @@ decoder saved into the folder while a tab waited for it decoded at once.
 ### Phase 3: packets in YAML and JSON
 
 - [x] The packet description: types, lengths, ends, names, bit fields, CRCs
-- [x] On UART, SPI and I2C; on CAN once Phase 8 brings the CAN decoder
+- [x] On UART, SPI, I2C and, since Phase 8, CAN: each frame's data, by its IDs
 - [x] Modbus RTU as a built-in example in YAML
 
 Done when a new packet on UART takes one short file and no code. Done: five lines of
@@ -420,8 +420,18 @@ a 7, the second.
 
 ### Phase 8: more decoders
 
-- [ ] CAN, 1-Wire, Modbus RTU, SWD, JTAG, I2S, WS2812, DHT11/DHT22, PWM and servo,
-  Manchester, USB low and full speed
+- [x] CAN, 1-Wire, Modbus RTU, SWD, JTAG, I2S, WS2812, DHT11/DHT22, PWM and servo,
+  Manchester, USB low and full speed, and QSPI. In sigNIMA-addon, each with a test
+  that makes the signal it reads at real timings, run by a copy of sigNIMA's engine
+  in that repository's CI. CAN reads 2.0A/B and FD, taking out stuff bits and finding
+  the bit timing again at each change, and checks the CRC-15; USB checks the CRC5 and
+  CRC16; SWD and DHT their parity and checksum; QSPI reads flash commands in their
+  phases, or fixed phases, with QPI and DTR
+- [x] Packets on CAN: each frame's data, from the IDs a description asks for
+
+Done when each decoder reads the signal it is for. Done: 23 tests, one or more a
+decoder, made at the timings the protocols have; PWM read the 10 kHz square from the
+H503 here, through the FX2 board.
 
 ### Phase 9: 1.0
 

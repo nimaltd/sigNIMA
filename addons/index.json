@@ -3,6 +3,26 @@
   "version": 1,
   "protocols": [
     {
+      "id": "can",
+      "name": "CAN",
+      "description": "CAN 2.0A/B and CAN FD frames from a transceiver's RX: IDs, data and the CRC",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/can/can.js",
+      "size": 9417,
+      "sha256": "fe16301f1d809d1d7aa83f45514e59c1fc1531df2768315dea2c06ebc0e92540"
+    },
+    {
+      "id": "dht",
+      "name": "DHT11 / DHT22",
+      "description": "Humidity and temperature sensors on one wire: DHT11, DHT22, AM2302",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/dht/dht.js",
+      "size": 3252,
+      "sha256": "063784d0f276d75dfdab523dbb0e802f1a90fddd8474206cc5faa307f5b6b2de"
+    },
+    {
       "id": "i2c",
       "name": "I2C",
       "description": "Two-wire bus: SCL and SDA, 7-bit addresses",
@@ -11,6 +31,36 @@
       "file": "protocols/i2c/i2c.js",
       "size": 2377,
       "sha256": "3496eba4b8d682430488cb2d1fa8d80960e1096252b743c5939243e99035854b"
+    },
+    {
+      "id": "i2s",
+      "name": "I2S",
+      "description": "Digital audio: I2S, left-justified and right-justified samples",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/i2s/i2s.js",
+      "size": 2756,
+      "sha256": "24cf28c59bbf525a5fba3d679030939a854c915f99bd1099f7c074884e1b8307"
+    },
+    {
+      "id": "jtag",
+      "name": "JTAG",
+      "description": "IEEE 1149.1 JTAG: the TAP's states, and the IR and DR shifted in and out",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/jtag/jtag.js",
+      "size": 3932,
+      "sha256": "60bb8133cf2ae17efbab25d4bb2a788efdd21e7763edea5a21a65120b4a7e0ea"
+    },
+    {
+      "id": "manchester",
+      "name": "Manchester",
+      "description": "Manchester-coded bits, and words of them: IEEE 802.3 or G. E. Thomas",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/manchester/manchester.js",
+      "size": 4163,
+      "sha256": "5275f9b3558bbdb6a86938c47aafb67ab979d5d742b780e6afd63fe4d4949f0c"
     },
     {
       "id": "modbus-rtu",
@@ -24,6 +74,36 @@
       "sha256": "ebd54dfffb8423b5cc68d4f3e70c73b94af539daaab8c28a7262f99ea9478a19"
     },
     {
+      "id": "onewire",
+      "name": "1-Wire",
+      "description": "Dallas/Maxim 1-Wire: resets, presence, ROM codes and commands",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/onewire/onewire.js",
+      "size": 5542,
+      "sha256": "0852617331e4909ac3dcb1aab6a341cc9b4eb9a2b0a8ef26e863f47fd57d9f72"
+    },
+    {
+      "id": "pwm",
+      "name": "PWM and servo",
+      "description": "Pulse width, duty cycle and frequency, or a servo's angle",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/pwm/pwm.js",
+      "size": 2706,
+      "sha256": "a09737a3c90b912881b67c04a00a3d35779b1575615a5ff36e9cd8cacfd03920"
+    },
+    {
+      "id": "qspi",
+      "name": "QSPI",
+      "description": "Quad, dual and single SPI flash: commands, addresses, mode bits, dummy clocks and data",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/qspi/qspi.js",
+      "size": 11683,
+      "sha256": "122a89f851eec2635e8b54d400ed4b9c0a31a6af783c96cdce0e12d0c24f7bff"
+    },
+    {
       "id": "spi",
       "name": "SPI",
       "description": "Serial Peripheral Interface: SCK, MOSI, MISO and CS",
@@ -34,6 +114,16 @@
       "sha256": "c93db787618d7b61e0658a38db09d9771b2eff1adc37ecb993da5c0bac7c07af"
     },
     {
+      "id": "swd",
+      "name": "SWD",
+      "description": "ARM Serial Wire Debug: requests, ACKs, data, and the registers they reach",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/swd/swd.js",
+      "size": 4983,
+      "sha256": "7a122a60e286d2c57f0bb069e47d5b8781be62ee1447f59db2e0f1e8e17e3dab"
+    },
+    {
       "id": "uart",
       "name": "UART",
       "description": "Asynchronous serial: start bit, data, parity, stop bits",
@@ -42,6 +132,26 @@
       "file": "protocols/uart/uart.js",
       "size": 3189,
       "sha256": "46ce900d5f4e35e1f605479055503880ece251f144e634ff8348f1badb97c3fc"
+    },
+    {
+      "id": "usb",
+      "name": "USB",
+      "description": "USB 1.1 low and full speed: packets, PIDs, addresses, data and CRCs",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/usb/usb.js",
+      "size": 7711,
+      "sha256": "232f5fb63c36cba90944df6c9da547419e1ea7c1979aad8c73135d4d3748e0fe"
+    },
+    {
+      "id": "ws2812",
+      "name": "WS2812",
+      "description": "Addressable LEDs: WS2812, WS2812B, SK6812, NeoPixel",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/ws2812/ws2812.js",
+      "size": 2408,
+      "sha256": "e7a535c6764b693f7fbdfbd679d662a57dca41b1a635d94172ac7b72d80f2322"
     }
   ]
 }

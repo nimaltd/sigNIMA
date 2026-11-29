@@ -103,6 +103,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Find in the decoders' row: each decoded value with the text in it, one after another,
   with Enter and Shift+Enter, shown close enough to read.
 
+- Eleven more protocols from sigNIMA-addon, installed with the others: CAN and CAN FD,
+  QSPI, USB low and full speed, SWD, JTAG, I2S, 1-Wire, DHT11 / DHT22, WS2812, PWM and
+  servo, and Manchester.
+- Packets on CAN: a description with `on: can` reads each frame's data, and `ids`
+  takes only the frames with those IDs.
+
 ### Fixed
 
 - An FX2 capture no longer says samples were lost when it was too short to tell, with
