@@ -151,6 +151,19 @@ export function buildMenus(app: AppActions): Menu[] {
           },
         },
         {
+          label: "Double-height signals",
+          enabled: () => capture() !== null,
+          checked: () => {
+            const count = activeTab()?.capture?.info?.channels.length ?? 0;
+            return count > 0 && activeTab()?.tall.length === count;
+          },
+          run: () => {
+            const tab = activeTab();
+            const count = tab?.capture?.info?.channels.length ?? 0;
+            if (tab && count > 0) tab.setTallAll(count, tab.tall.length !== count);
+          },
+        },
+        {
           label: "Decoded list",
           enabled: () => (activeTab()?.decoding.uses.length ?? 0) > 0,
           checked: () => activeTab()?.showList === true,

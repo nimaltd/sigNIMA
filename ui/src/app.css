@@ -58,9 +58,19 @@ body {
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+  /* Every digit as wide as the others: numbers that change, as a capture grows, do not move what is beside them. */
+  font-variant-numeric: tabular-nums;
   /* The window is an app, not a page: only the terminal's own text is selectable. */
   user-select: none;
   cursor: default;
+}
+
+/* Form controls take their font from the browser, which resets the digits' widths. */
+button,
+input,
+select,
+textarea {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Buttons, fields and check boxes, shared by the dialogs and the toolbar. */

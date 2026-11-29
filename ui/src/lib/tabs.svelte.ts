@@ -24,6 +24,7 @@ export type TabSetup = {
   trigger?: string;
   again?: boolean;
   stop_on?: string;
+  tall?: number[];
   decoders?: DecoderUse[];
 };
 
@@ -76,6 +77,8 @@ export class Tab {
   readonly decoding: Decoding;
   /** Whether the decoded list shows under the waveforms. */
   showList = $state(false);
+  /** The channels shown double height, counted from 0. */
+  tall: number[] = $state([]);
 
   constructor(setup: TabSetup) {
     this.kind = setup.kind;
@@ -89,6 +92,7 @@ export class Tab {
     this.trigger = setup.trigger ?? "";
     this.again = setup.again ?? false;
     this.stopOn = setup.stop_on ?? "";
+    this.tall = [...(setup.tall ?? [])];
     this.decoding = new Decoding(setup.decoders ?? []);
     if (setup.kind === "file" && this.path) {
       this.capture = new CaptureState(this.path);
@@ -125,6 +129,18 @@ export class Tab {
         }
       });
     }
+  }
+
+  /** Shows a channel double height, or back as it was. */
+  toggleTall(channel: number): void {
+    this.tall = this.tall.includes(channel) ? this.tall.filter((other) => other !== channel) : [...this.tall, channel].sort((a, b) => a - b);
+    changed();
+  }
+
+  /** Shows every one of `count` channels double height, or none. */
+  setTallAll(count: number, on: boolean): void {
+    this.tall = on ? Array.from({ length: count }, (_, index) => index) : [];
+    changed();
   }
 
   /** Keeps a run, and shows it: the oldest goes when there are more than MOST_RUNS. */
@@ -216,6 +232,7 @@ export class Tab {
       trigger: this.trigger,
       again: this.again,
       stop_on: this.stopOn,
+      tall: [...this.tall],
       decoders: $state.snapshot(this.decoding.uses).map((use) => ({
         id: use.id,
         channels: use.channels,

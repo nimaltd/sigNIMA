@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import type { ChannelView, Measure } from "./capture.svelte";
   import { settings, unzoomed } from "./settings.svelte";
   import { catalog } from "./decode/catalog.svelte";
@@ -52,6 +52,25 @@
   let height = $state(0);
   const traceWidth = $derived(Math.max(1, width - GUTTER));
   const rowHeight = $derived(Math.max(22, Math.round(unzoomed(settings.font_size) * 2.2)));
+  /** Each channel's row: where it starts and how high it is, double for a signal shown double. */
+  const layout = $derived.by(() => {
+    const tall = new Set(tab.tall);
+    const tops: number[] = [];
+    const heights: number[] = [];
+    let y = RULER;
+    (capture.info?.channels ?? []).forEach((_, index) => {
+      const size = tall.has(index) ? rowHeight * 2 : rowHeight;
+      tops.push(y);
+      heights.push(size);
+      y += size;
+    });
+    return { tops, heights, end: y };
+  });
+
+  /** The channel whose row is at `y`, or -1 for none. */
+  function channelAt(y: number): number {
+    return layout.tops.findIndex((top, index) => y >= top && y < top + layout.heights[index]);
+  }
   const laneHeight = $derived(Math.max(18, Math.round(unzoomed(settings.font_size) * 1.7)));
 
   /** Every row a decoder found something in, in the decoders' order and their rows' order. */
@@ -100,7 +119,7 @@
     try {
       views = await capture.view(Math.round(traceWidth));
       drawn = range;
-      draw();
+      scheduleDraw();
     } catch (error) {
       capture.problem = String(error);
     } finally {
@@ -150,7 +169,8 @@
     const xOf = (sample: number) => GUTTER + ((sample - from) / span) * trace;
     const theme = appScheme();
     const hovered = hover?.channel ?? -1;
-    const rows = rowHeight;
+    const rowTops = layout.tops;
+    const rowHeights = layout.heights;
     const laneRows = laneHeight;
 
     ctx.fillStyle = color("--bg");
@@ -181,7 +201,8 @@
     // The channels.
     const wires = theme === "light" ? CHANNEL_COLORS_LIGHT : CHANNEL_COLORS;
     info.channels.forEach((name, index) => {
-      const top = RULER + index * rows;
+      const top = rowTops[index];
+      const rows = rowHeights[index];
       if (top > height) return;
       const high = top + rows * 0.22;
       const low = top + rows * 0.78;
@@ -216,12 +237,20 @@
       ctx.lineJoin = "miter";
       const y = (level: boolean) => (level ? high : low);
       if (view.edges) {
-        // Every edge where it is, from the range Rust drew, moved to the range in view.
+        // Every edge where it is, from the range Rust drew, moved to the range in view: those before it only
+        // set the level it starts at, and those after it are not drawn, so a view drawn zoomed far in from an
+        // older, wider one costs no more than what shows.
+        const edges = view.edges;
         let level = view.level;
+        let index = 0;
+        while (index < edges.length && edges[index] <= from) {
+          level = !level;
+          index++;
+        }
         ctx.beginPath();
         ctx.moveTo(GUTTER, y(level));
-        for (const edge of view.edges) {
-          const x = xOf(edge);
+        for (; index < edges.length && edges[index] < to; index++) {
+          const x = xOf(edges[index]);
           ctx.lineTo(x, y(level));
           level = !level;
           ctx.lineTo(x, y(level));
@@ -231,26 +260,34 @@
       } else if (view.columns) {
         // A pixel a column: a line where it holds a level, a block where it changes. The blocks fill as one path,
         // and the lines stroke as another.
+        // Only the columns in view are drawn, cut to it: zooming in on an older, wider view while the new one
+        // comes, a column can be wider than the screen, and those off it would cost as much as those on it.
         const scale = (drawn.to - drawn.from) / span;
         const shift = ((drawn.from - from) / span) * trace;
         const columnWidth = Math.max(1, scale);
         const blocks = new Path2D();
         ctx.beginPath();
-        let previous = -1;
         const columns = view.columns;
-        for (let column = 0; column < columns.length; column++) {
+        const firstColumn = Math.max(0, Math.floor(-shift / scale) - 1);
+        const lastColumn = Math.min(columns.length, Math.ceil((trace - shift) / scale) + 1);
+        let previous = firstColumn > 0 ? columns[firstColumn - 1] : -1;
+        for (let column = firstColumn; column < lastColumn; column++) {
           const value = columns[column];
           const x = GUTTER + shift + column * scale;
-          if (value === 2) {
-            blocks.rect(x, high, columnWidth, low - high);
-          } else {
-            const level = value === 1;
-            if (previous === (level ? 0 : 1)) {
-              ctx.moveTo(x, high);
-              ctx.lineTo(x, low);
+          const x0 = Math.max(GUTTER, x);
+          const x1 = Math.min(GUTTER + trace, x + columnWidth);
+          if (x1 > x0) {
+            if (value === 2) {
+              blocks.rect(x0, high, x1 - x0, low - high);
+            } else {
+              const level = value === 1;
+              if (previous === (level ? 0 : 1) && x >= GUTTER) {
+                ctx.moveTo(x, high);
+                ctx.lineTo(x, low);
+              }
+              ctx.moveTo(x0, y(level));
+              ctx.lineTo(x1, y(level));
             }
-            ctx.moveTo(x, y(level));
-            ctx.lineTo(x + columnWidth, y(level));
           }
           previous = value;
         }
@@ -263,7 +300,7 @@
     });
 
     // What the decoders found, a lane a row, under the channels.
-    const lanesTop = RULER + info.channels.length * rows;
+    const lanesTop = layout.end;
     lanes.forEach((lane, index) => {
       const top = lanesTop + index * laneRows;
       if (top > height) return;
@@ -345,7 +382,7 @@
     }
   }
 
-  // What to fetch again: the range, the size and the rows. What to draw again: the cursors, the pointer, the theme.
+  // What to fetch again: the range, the size and the rows.
   $effect(() => {
     void capture.info;
     void capture.from;
@@ -355,15 +392,34 @@
     void rowHeight;
     void fetchView();
   });
+  // What to draw again: the range, the size, the cursors, the pointer, the lanes and the theme. Drawn once a
+  // frame at most: a wheel sends many changes a frame, and each would draw it all.
+  let frame = 0;
+  function scheduleDraw() {
+    if (!frame) {
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        draw();
+      });
+    }
+  }
   $effect(() => {
+    void capture.info;
+    void capture.from;
+    void capture.to;
     void capture.cursorA;
     void capture.cursorB;
+    void width;
+    void height;
+    void layout;
+    void laneHeight;
     void pointer;
     void hover;
     void lanes;
     void appScheme();
-    draw();
+    scheduleDraw();
   });
+  onDestroy(() => cancelAnimationFrame(frame));
 
   // The decoders run again when the capture opens, when one is added, changed or taken away, and when the
   // decoders folder changes: a decoder saved there decodes at once. A capture still being taken is decoded
@@ -413,8 +469,8 @@
   let measuring = false;
   async function measureAt(x: number, y: number) {
     if (!capture.info || measuring) return;
-    const channel = Math.floor((y - RULER) / rowHeight);
-    if (x < GUTTER || y < RULER || channel >= capture.info.channels.length) {
+    const channel = channelAt(y);
+    if (x < GUTTER || channel < 0) {
       hover = null;
       return;
     }
@@ -462,6 +518,11 @@
   }
 
   function onpointerup(event: PointerEvent) {
+    // A click on a signal's name shows it double, or back as it was.
+    if (drag && !drag.moved && event.offsetX < GUTTER) {
+      const channel = channelAt(event.offsetY);
+      if (channel >= 0) tab.toggleTall(channel);
+    }
     if (drag && !drag.moved && event.offsetX >= GUTTER) {
       const sample = Math.round(sampleAt(event.offsetX));
       if (event.shiftKey) capture.cursorB = sample;

@@ -79,6 +79,9 @@ pub struct TabSetup {
     /// While running again: decoded text that stops the runs where it is found; empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub stop_on: String,
+    /// The channels shown double height, counted from 0.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tall: Vec<usize>,
     /// The decoders on it, in the order they were added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decoders: Vec<DecoderSetup>,

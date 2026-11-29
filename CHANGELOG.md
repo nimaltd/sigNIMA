@@ -109,8 +109,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Packets on CAN: a description with `on: can` reads each frame's data, and `ids`
   takes only the frames with those IDs.
 
+- Double-height signals: a click on a signal's name shows it twice as high, and View >
+  Double-height signals all of them. Saved with the tab.
+
+### Changed
+
+- Every digit is as wide as the others, so numbers that change, as a capture grows, do
+  not move what is beside them.
+
 ### Fixed
 
+- Zooming out with the wheel is quick on a long capture: the waveforms are drawn once a
+  frame at most, and only what is in view, where each turn of the wheel drew all of
+  them, an older view's columns far off screen too.
 - An FX2 capture no longer says samples were lost when it was too short to tell, with
   the USB transfers still on their way when it ended.
 
