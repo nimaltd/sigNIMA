@@ -5,7 +5,7 @@
 export type Phase = { number: number; name: string };
 
 /** The phase being built now. Everything in a later one is greyed out or says when it comes. */
-export const CURRENT_PHASE = 8;
+export const CURRENT_PHASE = 9;
 
 export const PHASES: Phase[] = [
   { number: 0, name: "Skeleton" },
@@ -32,3 +32,5 @@ export function isBuilt(number: number): boolean {
 
 export const GITHUB = "https://github.com/nimaltd/sigNIMA";
 export const PLAN = `${GITHUB}/blob/main/docs/PLAN.md`;
+/** Every part of sigNIMA, step by step, on the website. */
+export const HELP = "https://nimaltd.github.io/signima/help/";

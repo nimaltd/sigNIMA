@@ -39,6 +39,10 @@ export type Field = {
   /** The fields a CRC covers; all before it when not given. */
   over?: string[];
   show: "hex" | "dec";
+  /** For numbers: what they are worth, as value × scale + offset, in `unit`, such as an ADC's codes in µV. */
+  scale?: number;
+  offset?: number;
+  unit?: string;
 };
 
 /** A packet description, read and checked. */
@@ -129,6 +133,7 @@ const INTS: Record<string, [number, boolean]> = {
   u16: [2, false],
   i16: [2, true],
   u24: [3, false],
+  i24: [3, true],
   u32: [4, false],
   i32: [4, true],
 };
@@ -170,6 +175,13 @@ function field(item: unknown, index: number, endian: Endian): Field {
     own = suffix[2] === "le" ? "little" : "big";
   }
   const show = options.show === "hex" ? "hex" : "dec";
+  const real = (key: "scale" | "offset") => {
+    if (options[key] === undefined) return undefined;
+    const value = Number(options[key]);
+    if (!Number.isFinite(value)) throw new Error(`${where}: a ${key} of ${JSON.stringify(options[key])} is not a number`);
+    return value;
+  };
+  const worth = { scale: real("scale"), offset: real("offset"), unit: options.unit === undefined ? undefined : String(options.unit) };
   const names = options.names
     ? new Map(Object.entries(options.names as Record<string, unknown>).map(([key, value]) => [number(key, where), String(value)]))
     : undefined;
@@ -186,9 +198,9 @@ function field(item: unknown, index: number, endian: Endian): Field {
         return { name: String(label), high: Math.max(a, b), low: Math.min(a, b) };
       });
     }
-    return { name, kind: "int", size, signed, endian: own, names, bits, show };
+    return { name, kind: "int", size, signed, endian: own, names, bits, show, ...worth };
   }
-  if (type === "f32" || type === "f64") return { name, kind: "float", size: type === "f32" ? 4 : 8, endian: own, show };
+  if (type === "f32" || type === "f64") return { name, kind: "float", size: type === "f32" ? 4 : 8, endian: own, show, ...worth };
   if (type in CRCS) {
     const kind = type as CrcKind;
     const over = options.over === undefined ? undefined : (Array.isArray(options.over) ? options.over : [options.over]).map(String);
@@ -214,7 +226,7 @@ function field(item: unknown, index: number, endian: Endian): Field {
     };
   }
   throw new Error(
-    `${where}: ${type ? `a type of ${type}` : "no type"}: use u8, i8, u16, i16, u24, u32, i32 (le or be), f32, f64, bytes, text, or a CRC: ${Object.keys(CRCS).join(", ")}`,
+    `${where}: ${type ? `a type of ${type}` : "no type"}: use u8, i8, u16, i16, u24, i24, u32, i32 (le or be), f32, f64, bytes, text, or a CRC: ${Object.keys(CRCS).join(", ")}`,
   );
 }
 
@@ -345,7 +357,6 @@ function shown(field: Field, raw: number[], value: number | string): string {
     return raw.length > 16 ? `${hex.join(" ")} … (${raw.length} bytes)` : hex.join(" ");
   }
   if (typeof value !== "number") return String(value);
-  if (field.kind === "float") return String(Number(value.toPrecision(7)));
   const name = field.names?.get(value);
   if (name !== undefined) return name;
   if (field.bits) {
@@ -353,9 +364,19 @@ function shown(field: Field, raw: number[], value: number | string): string {
       .map((bit) => `${bit.name}=${Math.floor(value / 2 ** bit.low) % 2 ** (bit.high - bit.low + 1)}`)
       .join(" ");
   }
+  if (field.scale !== undefined || field.offset !== undefined || field.unit !== undefined) {
+    const worth = worthOf(field, value);
+    return `${Number(worth.toPrecision(field.scale === undefined && field.offset === undefined ? 15 : 6))}${field.unit ? ` ${field.unit}` : ""}`;
+  }
+  if (field.kind === "float") return String(Number(value.toPrecision(7)));
   return field.show === "hex" || field.kind === "crc"
     ? `0x${value.toString(16).toUpperCase().padStart((field.size ?? 1) * 2, "0")}`
     : String(value);
+}
+
+/** What a number is worth, as its description says: value × scale + offset. */
+function worthOf(field: Field, value: number): number {
+  return value * (field.scale ?? 1) + (field.offset ?? 0);
 }
 
 /** A number from bytes, in the field's byte order. */
@@ -470,7 +491,10 @@ export function packetDecoder(description: Description): Decoder {
           for (const item of read.fields) {
             if (item.field.kind === "fixed") continue;
             const text = shown(item.field, item.raw, item.value);
-            values[item.field.name] = item.value;
+            values[item.field.name] =
+              typeof item.value === "number" && (item.field.kind === "int" || item.field.kind === "float") && !item.field.names?.has(item.value)
+                ? worthOf(item.field, item.value)
+                : item.value;
             if (item.end > item.start) s.put(item.start, item.end, "fields", `${item.field.name}=${text}`);
             if (item.field.kind === "crc") {
               parts.push(item.ok ? "CRC ok" : "CRC bad");

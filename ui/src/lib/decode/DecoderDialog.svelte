@@ -100,20 +100,65 @@
     onsave({ id: meta.id, channels: picked, options: { ...options }, ...(meta.on && on !== null ? { on } : {}) });
   }
 
+  /** What is typed in the search: a decoder whose name, id, description or file has it is listed. */
+  let search = $state("");
+  const found = $derived.by(() => {
+    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return catalog.decoders.filter((decoder) => {
+      const text = `${decoder.name} ${decoder.id} ${decoder.description} ${decoder.file}`.toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+  });
   const grouped = $derived([
-    { title: "Protocols", list: catalog.decoders.filter((decoder) => decoder.addon) },
-    { title: "Your decoders folder", list: catalog.decoders.filter((decoder) => !decoder.addon) },
+    { title: "Protocols", list: found.filter((decoder) => decoder.addon) },
+    { title: "Your decoders folder", list: found.filter((decoder) => !decoder.addon) },
   ]);
+  /** The decoders as listed, protocols first. */
+  const listed = $derived(grouped.flatMap((group) => group.list));
+
+  // The one chosen is always one listed, the first when the search leaves it out.
+  $effect(() => {
+    if (!editing && listed.length > 0 && !listed.some((decoder) => decoder.id === untrack(() => chosenId))) {
+      chosenId = listed[0].id;
+    }
+  });
+
+  /** Up and down in the search choose the decoder before or after; Enter adds the one chosen. */
+  function onsearchkey(event: KeyboardEvent) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const at = listed.findIndex((decoder) => decoder.id === chosenId);
+    const next = listed[Math.min(listed.length - 1, Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)))];
+    if (next) {
+      chosenId = next.id;
+      document.getElementById(`decoder-${next.id}`)?.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  /** The search has the keyboard as the dialog opens. */
+  function focused(field: HTMLInputElement) {
+    setTimeout(() => field.focus(), 0);
+  }
 </script>
 
 <Modal title={editing ? "Change decoder" : "Add decoder"} {onclose} onsubmit={save}>
   {#if !editing}
+    <input
+      class="field search"
+      placeholder="Find a decoder: UART, CAN, flash, LED..."
+      aria-label="Find a decoder"
+      spellcheck="false"
+      bind:value={search}
+      onkeydown={onsearchkey}
+      use:focused
+    />
     <div class="dlg-list" role="listbox" aria-label="Decoders">
       {#each grouped as group (group.title)}
         {#if group.list.length > 0}
           <div class="group">{group.title}</div>
           {#each group.list as decoder (decoder.id)}
             <button
+              id="decoder-{decoder.id}"
               class="dlg-row decoder"
               class:chosen={decoder.id === chosenId}
               role="option"
@@ -128,6 +173,9 @@
           {/each}
         {/if}
       {/each}
+      {#if listed.length === 0}
+        <p class="dlg-empty">No decoder has "{search.trim()}".</p>
+      {/if}
     </div>
   {/if}
 
@@ -176,7 +224,9 @@
                 {/each}
               </select>
             {:else if typeof option.default === "boolean"}
-              <input type="checkbox" checked={options[id] === true} onchange={(event) => (options[id] = event.currentTarget.checked)} />
+              <span class="check-cell">
+                <input type="checkbox" checked={options[id] === true} onchange={(event) => (options[id] = event.currentTarget.checked)} />
+              </span>
             {:else if typeof option.default === "number"}
               <input class="field mono" type="number" bind:value={options[id]} />
             {:else}
@@ -215,6 +265,11 @@
 </Modal>
 
 <style>
+  .search {
+    width: 100%;
+    margin-bottom: 8px;
+  }
+
   .group {
     padding: 6px 10px 2px;
     font-size: 11px;

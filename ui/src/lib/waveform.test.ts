@@ -2,7 +2,25 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstEndingAfter, formatCount, formatFrequency, formatTick, formatTime, laneBoxes, tickStep, ticks } from "./waveform.ts";
+import { channelLabel, channelNumber, firstEndingAfter, formatCount, formatFrequency, formatTick, formatTime, laneBoxes, tickStep, ticks } from "./waveform.ts";
+
+test("a channel shows its number, then its name", () => {
+  // An analyzer's channels are their numbers alone.
+  assert.equal(channelLabel("D1", 1), "D1");
+  assert.equal(channelLabel("7", 0), "D7");
+  assert.equal(channelLabel("ch2", 2), "CH2");
+  // One given a name keeps its number in front of it.
+  assert.equal(channelLabel("D1", 1, "UART TX"), "D1 UART TX");
+  assert.equal(channelLabel("D1", 1, "   "), "D1");
+  // A file's names: its place for a number, unless the name starts with one.
+  assert.equal(channelLabel("UART TX", 1), "D1 UART TX");
+  assert.equal(channelLabel("CLK", 0, "Clock"), "D0 Clock");
+  assert.equal(channelLabel("D3 UART TX", 0), "D3 UART TX");
+  assert.equal(channelLabel("D3_UART_TX", 0), "D3 UART_TX");
+  assert.equal(channelLabel("bus[0]", 4), "D4 bus[0]");
+  assert.equal(channelLabel("2nd clock", 5), "D5 2nd clock");
+  assert.equal(channelNumber("D12 SCK", 0), "D12");
+});
 
 test("times read in the unit that fits them", () => {
   assert.equal(formatTime(0), "0 s");

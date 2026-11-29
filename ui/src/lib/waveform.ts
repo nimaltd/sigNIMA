@@ -80,6 +80,27 @@ export function formatFrequency(hz: number): string {
   return `${short(hz)} Hz`;
 }
 
+/** A channel's number at the start of its name, "D3" in "D3", "3", "ch3" or "D3 clock", and what follows it. */
+const NUMBERED = /^\s*(D|CH|A)?(\d+)(?=$|[\s_:.-])[\s_:.-]*/i;
+
+/** A channel's number as it is shown: from its name where the name starts with one, else `D` and its place, counted from 0. */
+export function channelNumber(name: string, index: number): string {
+  const found = NUMBERED.exec(name);
+  if (!found) return `D${index}`;
+  return `${found[1] ? found[1].toUpperCase() : "D"}${found[2]}`;
+}
+
+/**
+ * A channel as it is shown: its number, then the name it was given, or else the
+ * one it came with: "D1 UART TX", or "D1" alone for a channel with no name of its own.
+ */
+export function channelLabel(name: string, index: number, given = ""): string {
+  const number = channelNumber(name, index);
+  const found = NUMBERED.exec(name);
+  const own = given.trim() || (found ? name.slice(found[0].length) : name).trim();
+  return own ? `${number} ${own}` : number;
+}
+
 /** A count with thousands marked: "100,000,000". */
 export function formatCount(count: number): string {
   return Math.round(count).toLocaleString("en-US");

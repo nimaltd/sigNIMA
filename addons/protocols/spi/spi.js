@@ -4,7 +4,7 @@
 export default {
   id: "spi",
   name: "SPI",
-  version: "1.0.0",
+  version: "1.0.1",
   signima: "0.0.1",
   description: "Serial Peripheral Interface: SCK, MOSI, MISO and CS",
   channels: [{ id: "sck", name: "SCK" }],
@@ -32,10 +32,12 @@ export default {
     const released = csActive === "low" ? "rise" : "fall";
     const show = (value) => `0x${value.toString(16).toUpperCase().padStart(Math.ceil(bits / 4), "0")}`;
 
+    // Where the last wait ended: whether the chip is selected is asked there.
+    let now = 0;
     for (;;) {
-      if (hasCs && s.level("cs", 0) !== (selected === "low" ? 0 : 1)) {
+      if (hasCs && s.level("cs", now) !== (selected === "low" ? 0 : 1)) {
         // Wait for the chip to be selected.
-        yield { cs: selected === "low" ? "fall" : "rise" };
+        ({ at: now } = yield { cs: selected === "low" ? "fall" : "rise" });
       }
       let words = { mosi: 0, miso: 0 };
       let count = 0;
@@ -45,6 +47,7 @@ export default {
         const waits = [{ sck: readOn }];
         if (hasCs) waits.push({ cs: released });
         const { at, pins, matched } = yield waits;
+        now = at;
         if (hasCs && matched[1] && !matched[0]) {
           if (count > 0) s.put(first, at, "errors", `${count} of ${bits} bits before CS went away`);
           // A decoder on top, such as a packet description, ends its packet here.

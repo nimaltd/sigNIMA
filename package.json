@@ -1,7 +1,7 @@
 {
   "name": "signima",
   "private": true,
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "A logic analyzer for embedded developers",
   "license": "Apache-2.0",
   "author": "Nima Askari (NimaLTD) <nima.askari@gmail.com>",

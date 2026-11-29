@@ -37,10 +37,10 @@ test("a protocol stands as installed, to update, to install, or out of reach", (
 test("the index the installer holds is read, and each file is as its checksum says", async () => {
   const root = new URL("../../../addons/", import.meta.url);
   const protocols = readIndex(JSON.parse(readFileSync(new URL("index.json", root), "utf8")));
-  // The four sigNIMA was first built with, and Phase 8's.
+  // The four sigNIMA was first built with, Phase 8's, and the ADS1299.
   assert.deepEqual(
     protocols.map((protocol) => protocol.id),
-    ["can", "dht", "i2c", "i2s", "jtag", "manchester", "modbus-rtu", "onewire", "pwm", "qspi", "spi", "swd", "uart", "usb", "ws2812"],
+    ["ads1299", "can", "dht", "i2c", "i2s", "jtag", "manchester", "modbus-rtu", "onewire", "pwm", "qspi", "spi", "swd", "uart", "usb", "ws2812"],
   );
   for (const protocol of protocols) {
     const bytes = readFileSync(new URL(protocol.file, root));

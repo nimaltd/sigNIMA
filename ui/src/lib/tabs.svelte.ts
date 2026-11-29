@@ -7,6 +7,7 @@ import { type DecoderUse, Decoding } from "./decode/decoding.svelte";
 import { CAPTURE_NAME, type TabKind } from "./new-tab";
 import { settings } from "./settings.svelte";
 import { triggerOf } from "./trigger";
+import { channelLabel } from "./waveform";
 
 /** The runs a capture tab keeps: the oldest goes as the next comes. */
 export const MOST_RUNS = 20;
@@ -25,6 +26,8 @@ export type TabSetup = {
   again?: boolean;
   stop_on?: string;
   tall?: number[];
+  names?: Record<string, string>;
+  follow?: number;
   decoders?: DecoderUse[];
 };
 
@@ -79,6 +82,14 @@ export class Tab {
   showList = $state(false);
   /** The channels shown double height, counted from 0. */
   tall: number[] = $state([]);
+  /** The names given to channels, by the name each came with: "D1" = "UART TX". */
+  names: Record<string, string> = $state({});
+  /** While a capture runs, the seconds of the newest samples the view shows; 0 for the whole capture. */
+  follow = $state(0);
+  /** Each channel of the capture in front as it is shown: "D1 UART TX". */
+  readonly labels: string[] = $derived(
+    (this.capture?.info?.channels ?? []).map((name, index) => channelLabel(name, index, this.names[name])),
+  );
 
   constructor(setup: TabSetup) {
     this.kind = setup.kind;
@@ -93,6 +104,8 @@ export class Tab {
     this.again = setup.again ?? false;
     this.stopOn = setup.stop_on ?? "";
     this.tall = [...(setup.tall ?? [])];
+    this.names = { ...(setup.names ?? {}) };
+    this.follow = setup.follow ?? 0;
     this.decoding = new Decoding(setup.decoders ?? []);
     if (setup.kind === "file" && this.path) {
       this.capture = new CaptureState(this.path);
@@ -109,7 +122,7 @@ export class Tab {
             capture.live = true;
             this.keep(capture);
           }
-          this.runs.at(-1)?.grow(report.progress.samples);
+          this.runs.at(-1)?.grow(report.progress.samples, this.follow);
         }
         if (!report.done) return;
         this.run.running = false;
@@ -135,6 +148,20 @@ export class Tab {
   toggleTall(channel: number): void {
     this.tall = this.tall.includes(channel) ? this.tall.filter((other) => other !== channel) : [...this.tall, channel].sort((a, b) => a - b);
     changed();
+  }
+
+  /** Gives the channel that came named `original` a name of its own, or takes it away when `name` is empty. */
+  rename(original: string, name: string): void {
+    const { [original]: _, ...rest } = this.names;
+    this.names = name.trim() && name.trim() !== original ? { ...rest, [original]: name.trim() } : rest;
+    changed();
+  }
+
+  /** The names a file is saved with: a channel given a name has its number and that name, the others none, to keep their own. */
+  savedNames(): string[] {
+    return (this.capture?.info?.channels ?? []).map((name, index) =>
+      this.names[name] ? channelLabel(name, index, this.names[name]) : "",
+    );
   }
 
   /** Shows every one of `count` channels double height, or none. */
@@ -233,6 +260,8 @@ export class Tab {
       again: this.again,
       stop_on: this.stopOn,
       tall: [...this.tall],
+      names: { ...this.names },
+      follow: this.follow,
       decoders: $state.snapshot(this.decoding.uses).map((use) => ({
         id: use.id,
         channels: use.channels,

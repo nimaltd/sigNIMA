@@ -10,6 +10,7 @@
   import {
     CHANNEL_COLORS,
     CHANNEL_COLORS_LIGHT,
+    channelNumber,
     formatCount,
     formatFrequency,
     formatTick,
@@ -40,8 +41,16 @@
 
   const capture = $derived(tab.capture!);
 
-  /** The names' column, and the ruler's band, in CSS pixels. */
-  const GUTTER = 128;
+  /**
+   * The names' column, wide enough for the longest name up to a point, and the ruler's band, in CSS pixels. A
+   * channel's name is in the monospace font, a decoder row's in a smaller proportional one.
+   */
+  const GUTTER = $derived.by(() => {
+    const font = unzoomed(settings.font_size);
+    const longest = (names: string[]) => Math.max(0, ...names.map((name) => name.length));
+    const wanted = Math.max(longest(tab.labels) * font * 0.62, longest(lanes.map((lane) => lane.label)) * font * 0.85 * 0.56);
+    return Math.min(260, Math.max(128, Math.ceil(30 + wanted)));
+  });
   const RULER = 26;
   /** A drag starts once the pointer moved this far; less is a click. */
   const DRAG = 4;
@@ -67,11 +76,21 @@
     return { tops, heights, end: y };
   });
 
-  /** The channel whose row is at `y`, or -1 for none. */
+  /** The channel whose row is at `y` on the canvas, rows scrolled as they are, or -1 for none. */
   function channelAt(y: number): number {
-    return layout.tops.findIndex((top, index) => y >= top && y < top + layout.heights[index]);
+    if (y < RULER) return -1;
+    const at = y + scrollY;
+    return layout.tops.findIndex((top, index) => at >= top && at < top + layout.heights[index]);
   }
   const laneHeight = $derived(Math.max(18, Math.round(unzoomed(settings.font_size) * 1.7)));
+
+  /**
+   * How far the rows are scrolled, in CSS pixels: the ruler stays, and the channels and the decoders' rows move
+   * under it when there are more than fit. The canvas holds what shows; the box around it scrolls.
+   */
+  let scrollY = $state(0);
+  /** How high all the rows are, the ruler with them. */
+  const contentHeight = $derived.by(() => layout.end + lanes.length * laneHeight);
 
   /** Every row a decoder found something in, in the decoders' order and their rows' order. */
   const lanes = $derived.by((): Lane[] => {
@@ -133,6 +152,14 @@
 
   // Drawing runs on every move of the pointer: what it reads of the reactive state it reads once, into plain
   // numbers, as each read of a $state costs, and a lane of a million decoded bytes would read it millions of times.
+  /** The text cut to `room` pixels, with an ellipsis where it was cut. */
+  function fitted(ctx: CanvasRenderingContext2D, text: string, room: number): string {
+    if (ctx.measureText(text).width <= room) return text;
+    let keep = text.length - 1;
+    while (keep > 1 && ctx.measureText(`${text.slice(0, keep)}…`).width > room) keep--;
+    return `${text.slice(0, keep).trimEnd()}…`;
+  }
+
   function draw() {
     if (!canvas || !capture.info) return;
     const ratio = window.devicePixelRatio || 1;
@@ -172,6 +199,7 @@
     const rowTops = layout.tops;
     const rowHeights = layout.heights;
     const laneRows = laneHeight;
+    const scroll = Math.min(scrollY, Math.max(0, contentHeight - height));
 
     ctx.fillStyle = color("--bg");
     ctx.fillRect(0, 0, width, height);
@@ -198,12 +226,16 @@
       ctx.fillText(formatTick(second, step), x + 4, RULER / 2);
     }
 
-    // The channels.
+    // The channels, and under them the decoders' rows, scrolled under the ruler.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, RULER, width, height - RULER);
+    ctx.clip();
     const wires = theme === "light" ? CHANNEL_COLORS_LIGHT : CHANNEL_COLORS;
     info.channels.forEach((name, index) => {
-      const top = rowTops[index];
+      const top = rowTops[index] - scroll;
       const rows = rowHeights[index];
-      if (top > height) return;
+      if (top > height || top + rows < RULER) return;
       const high = top + rows * 0.22;
       const low = top + rows * 0.78;
       const wire = wires[index % wires.length];
@@ -223,7 +255,7 @@
       ctx.fillRect(8, top + rows / 2 - 5, 4, 10);
       ctx.fillStyle = color("--text");
       ctx.font = `${Math.round(font)}px ${color("--font-mono")}`;
-      ctx.fillText(name.length > 12 ? `${name.slice(0, 11)}…` : name, 18, top + rows / 2);
+      ctx.fillText(fitted(ctx, tab.labels[index] ?? name, GUTTER - 24), 18, top + rows / 2);
 
       const view = views[index];
       if (!view) return;
@@ -300,10 +332,10 @@
     });
 
     // What the decoders found, a lane a row, under the channels.
-    const lanesTop = layout.end;
+    const lanesTop = layout.end - scroll;
     lanes.forEach((lane, index) => {
       const top = lanesTop + index * laneRows;
-      if (top > height) return;
+      if (top > height || top + laneRows < RULER) return;
       ctx.strokeStyle = color("--border");
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -314,7 +346,7 @@
       ctx.fillRect(8, top + laneRows / 2 - 4, 4, 8);
       ctx.fillStyle = color("--muted");
       ctx.font = `${Math.round(font * 0.85)}px ${color("--font-ui")}`;
-      ctx.fillText(lane.label.length > 16 ? `${lane.label.slice(0, 15)}…` : lane.label, 18, top + laneRows / 2);
+      ctx.fillText(fitted(ctx, lane.label, GUTTER - 24), 18, top + laneRows / 2);
 
       ctx.save();
       ctx.beginPath();
@@ -350,6 +382,7 @@
       for (const word of words) ctx.fillText(word.text, word.x, top + laneRows / 2);
       ctx.restore();
     });
+    ctx.restore();
 
     // The cursors, and the pointer's line.
     const cursor = (sample: number | null, label: string, stroke: string) => {
@@ -416,6 +449,9 @@
     void pointer;
     void hover;
     void lanes;
+    void tab.labels;
+    void GUTTER;
+    void scrollY;
     void appScheme();
     scheduleDraw();
   });
@@ -487,6 +523,8 @@
   }
 
   function onwheel(event: WheelEvent) {
+    // Over the names, the wheel scrolls the rows, as the box around the canvas does by itself.
+    if (event.offsetX < GUTTER && !event.ctrlKey && !event.shiftKey) return;
     event.preventDefault();
     const span = capture.to - capture.from;
     if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
@@ -531,6 +569,35 @@
     drag = null;
   }
 
+  /** The channel being renamed, in the field over its name. */
+  let renaming: { channel: number; value: string } | null = $state(null);
+
+  /** A right-click on a channel's name renames it: the name it was given, or the one it came with. */
+  function oncontextmenu(event: MouseEvent) {
+    if (event.offsetX >= GUTTER || !capture.info) return;
+    const channel = channelAt(event.offsetY);
+    if (channel < 0) return;
+    event.preventDefault();
+    const original = capture.info.channels[channel];
+    renaming = { channel, value: tab.labels[channel].slice(channelNumber(original, channel).length).trim() };
+  }
+
+  /** Keeps the name typed; an empty one takes the name away. */
+  function rename() {
+    if (!renaming || !capture.info) return;
+    const original = capture.info.channels[renaming.channel];
+    // A file's own name, typed as it was, is no name given.
+    const own = tab.labels[renaming.channel] === original ? "" : original;
+    tab.rename(original, renaming.value === own ? "" : renaming.value);
+    renaming = null;
+  }
+
+  /** Puts the cursor in the field as it shows, with what is there chosen. */
+  function chosen(field: HTMLInputElement) {
+    field.focus();
+    field.select();
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if (!active || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
@@ -542,6 +609,7 @@
         between = null;
       },
       Home: () => capture.fit(),
+      End: () => capture.showEnd(),
       ArrowLeft: () => capture.pan(-span / 10),
       ArrowRight: () => capture.pan(span / 10),
       "+": () => capture.zoom(0.5),
@@ -572,15 +640,20 @@
   );
 
   /** The pulse under the pointer, in words. */
-  function pulseText(measure: Measure): string {
-    const width = formatTime((measure.end - measure.start) / rate);
-    const parts = [`${measure.high ? "high" : "low"} ${width}`];
-    if (measure.period !== null && measure.high_width !== null) {
-      parts.push(`period ${formatTime(measure.period / rate)} (${formatFrequency(rate / measure.period)})`);
-      parts.push(`duty ${((measure.high_width / measure.period) * 100).toFixed(1)} %`);
-    }
-    return parts.join(", ");
+  /** The pulse under the pointer in words: its level and width, and its period, frequency and duty where it has them. */
+  function pulseParts(measure: Measure) {
+    const repeats = measure.period !== null && measure.high_width !== null;
+    return {
+      level: measure.high ? "high" : "low",
+      width: formatTime((measure.end - measure.start) / rate),
+      period: repeats ? formatTime(measure.period! / rate) : "",
+      frequency: repeats ? formatFrequency(rate / measure.period!) : "",
+      duty: repeats ? `${((measure.high_width! / measure.period!) * 100).toFixed(1)} %` : "",
+    };
   }
+
+  /** The longest channel name, in characters: the readout keeps that much room for it, so nothing after it moves. */
+  const nameWidth = $derived(Math.max(2, ...tab.labels.map((label) => label.length)));
 </script>
 
 <svelte:window {onkeydown} />
@@ -615,7 +688,7 @@
               on {tab.decoding.meta(tab.decoding.uses[use.on])?.name ?? tab.decoding.uses[use.on]?.id ?? "?"}
             {:else}
               {Object.entries(use.channels)
-                .map(([pin, channel]) => `${meta?.channels.concat(meta.optional).find((item) => item.id === pin)?.name ?? pin}=${capture.info?.channels[channel] ?? channel}`)
+                .map(([pin, channel]) => `${meta?.channels.concat(meta.optional).find((item) => item.id === pin)?.name ?? pin}=${tab.labels[channel] ?? channel}`)
                 .join(" ")}
             {/if}
             {#if found?.problem}<span class="chip-problem">{found.problem}</span>{/if}
@@ -663,7 +736,8 @@
   {/if}
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="canvas" bind:this={host}>
+  <div class="canvas" bind:this={host} onscroll={() => (scrollY = host.scrollTop)}>
+    <div class="rows" style:height={`${Math.max(contentHeight, height)}px`}>
     <canvas
       bind:this={canvas}
       style:width={`${width}px`}
@@ -672,11 +746,34 @@
       {onpointerdown}
       {onpointermove}
       {onpointerup}
+      {oncontextmenu}
+      title={pointer && pointer.x < GUTTER ? "Click: double height. Right-click: rename" : undefined}
       onpointerleave={() => {
         pointer = null;
         hover = null;
       }}
     ></canvas>
+    {#if renaming}
+      {@const at = renaming.channel}
+      <input
+        class="rename"
+        aria-label="Name for {capture.info ? channelNumber(capture.info.channels[at], at) : ''}"
+        placeholder="A name, such as UART TX"
+        style:top={`${layout.tops[at] + Math.max(0, (layout.heights[at] - 24) / 2)}px`}
+        style:width={`${GUTTER - 20}px`}
+        bind:value={renaming.value}
+        use:chosen
+        onblur={rename}
+        onkeydown={(event) => {
+          if (event.key === "Enter") rename();
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            renaming = null;
+          }
+        }}
+      />
+    {/if}
+    </div>
   </div>
 
   {#if tab.showList && tab.decoding.uses.length > 0}
@@ -684,20 +781,30 @@
   {/if}
 
   <div class="readout">
-    <span class="a">A {capture.cursorA === null ? "click" : formatTick(capture.cursorA / rate, perPixel)}</span>
-    <span class="b">B {capture.cursorB === null ? "Shift+click" : formatTick(capture.cursorB / rate, perPixel)}</span>
+    <!-- Each value has room of its own, as wide as the widest it can be, so moving the pointer moves no text. -->
+    <span class="a">A <span class="cell left" style:width="12ch">{capture.cursorA === null ? "click" : formatTick(capture.cursorA / rate, perPixel)}</span></span>
+    <span class="b">B <span class="cell left" style:width="12ch">{capture.cursorB === null ? "Shift+click" : formatTick(capture.cursorB / rate, perPixel)}</span></span>
     {#if delta !== null}
-      <span>B−A {formatTime(delta)}{delta !== 0 ? ` (${formatFrequency(1 / Math.abs(delta))})` : ""}</span>
+      <span>B−A <span class="cell left" style:width="21ch">{formatTime(delta)}{delta !== 0 ? ` (${formatFrequency(1 / Math.abs(delta))})` : ""}</span></span>
       {#if between && capture.info}
-        <span class="dim">{between.edges} edges on {capture.info.channels[between.channel]}</span>
+        <span class="dim"><span class="cell" style:width="9ch">{formatCount(between.edges)}</span> edges on <span class="cell left" style:width="{nameWidth}ch">{tab.labels[between.channel]}</span></span>
       {/if}
     {/if}
     <span class="spacer"></span>
     {#if hover && capture.info}
-      <span>
-        <strong>{capture.info.channels[hover.channel]}</strong>
-        at {formatTick(hover.at / rate, perPixel)}:
-        {hover.measure ? pulseText(hover.measure) : "no edge on both sides"}
+      {@const pulse = hover.measure ? pulseParts(hover.measure) : null}
+      <span class="hovering" style:min-width="{nameWidth + 76}ch">
+        <strong class="cell left" style:width="{nameWidth}ch">{tab.labels[hover.channel]}</strong>
+        at <span class="cell" style:width="12ch">{formatTick(hover.at / rate, perPixel)}</span>:
+        {#if pulse}
+          <span class="cell left" style:width="4ch">{pulse.level}</span>
+          <span class="cell" style:width="8ch">{pulse.width}</span>{#if pulse.period},
+            period <span class="cell" style:width="8ch">{pulse.period}</span>
+            <span class="cell" style:width="11ch">({pulse.frequency})</span>, duty
+            <span class="cell" style:width="7ch">{pulse.duty}</span>{/if}
+        {:else}
+          no edge on both sides
+        {/if}
       </span>
     {/if}
   </div>
@@ -792,6 +899,25 @@
     font-weight: 600;
   }
 
+
+  /* A value in room of its own, right-aligned as numbers are, or left for words. */
+  .cell {
+    display: inline-block;
+    overflow: hidden;
+    white-space: pre;
+    text-align: right;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+  }
+
+  .cell.left {
+    text-align: left;
+  }
+
+  .hovering {
+    white-space: nowrap;
+  }
+
   .dim {
     color: var(--muted);
   }
@@ -824,10 +950,32 @@
     position: relative;
     flex: 1;
     min-height: 0;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* As high as all the rows: the canvas stays in view as they scroll. */
+  .rows {
+    position: relative;
+  }
+
+  .rename {
+    position: absolute;
+    left: 14px;
+    height: 24px;
+    padding: 0 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    outline: none;
   }
 
   canvas {
+    position: sticky;
+    top: 0;
     display: block;
     cursor: crosshair;
     touch-action: none;

@@ -171,7 +171,7 @@ fn wire_id(mut index: usize) -> String {
     }
 }
 
-pub fn write(capture: &Capture, path: &Path) -> FileResult<()> {
+pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
     let file =
         fs::File::create(path).map_err(|error| format!("could not write the file: {error}"))?;
     let mut out = BufWriter::new(file);
@@ -187,9 +187,8 @@ pub fn write(capture: &Capture, path: &Path) -> FileResult<()> {
     )
     .map_err(failed)?;
     writeln!(out, "$timescale 1 ps $end\n$scope module sigNIMA $end").map_err(failed)?;
-    for (index, channel) in capture.channels.iter().enumerate() {
-        let name: String = channel
-            .name
+    for (index, name) in names.iter().enumerate() {
+        let name: String = name
             .chars()
             .map(|character| {
                 if character.is_whitespace() {

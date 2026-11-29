@@ -82,6 +82,12 @@ pub struct TabSetup {
     /// The channels shown double height, counted from 0.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tall: Vec<usize>,
+    /// The names given to channels, by the name each came with: "D1" = "UART TX".
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, String>,
+    /// While a capture runs, the seconds of the newest samples the view shows; 0 for the whole capture.
+    #[serde(skip_serializing_if = "is_zero_f64")]
+    pub follow: f64,
     /// The decoders on it, in the order they were added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decoders: Vec<DecoderSetup>,
@@ -89,6 +95,10 @@ pub struct TabSetup {
 
 fn is_zero(value: &u64) -> bool {
     *value == 0
+}
+
+fn is_zero_f64(value: &f64) -> bool {
+    *value == 0.0
 }
 
 fn is_zero_u32(value: &u32) -> bool {
@@ -215,6 +225,8 @@ mod tests {
                     sample_rate: 24_000_000,
                     samples: 10_000_000,
                     channels: vec![0, 1, 2, 3],
+                    names: [("D1".to_string(), "UART TX".to_string())].into(),
+                    follow: 0.01,
                     ..tab("Board UART", TabKind::Device)
                 },
                 TabSetup {

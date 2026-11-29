@@ -3549,7 +3549,7 @@ dependencies = [
 
 [[package]]
 name = "signima"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "notify",
  "serde",
@@ -3565,7 +3565,7 @@ dependencies = [
 
 [[package]]
 name = "signima-core"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "nusb",
  "serde",

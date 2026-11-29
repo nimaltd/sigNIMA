@@ -124,7 +124,7 @@ fn device_section(metadata: &str) -> Option<HashMap<String, String>> {
     found
 }
 
-pub fn write(capture: &Capture, path: &Path) -> FileResult<()> {
+pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
     let count = capture.channels.len();
     if count == 0 || count > 64 {
         return Err(format!("{count} channels: a session file holds 1 to 64"));
@@ -143,8 +143,8 @@ pub fn write(capture: &Capture, path: &Path) -> FileResult<()> {
         "[global]\n\n[device 1]\ncapturefile=logic-1\ntotal probes={count}\nsamplerate={}\ntotal analog=0\n",
         rate_text(capture.sample_rate)
     );
-    for (index, channel) in capture.channels.iter().enumerate() {
-        metadata.push_str(&format!("probe{}={}\n", index + 1, channel.name));
+    for (index, name) in names.iter().enumerate() {
+        metadata.push_str(&format!("probe{}={}\n", index + 1, name.replace('\n', " ")));
     }
     metadata.push_str(&format!("unitsize={unit}\n"));
     zip.start_file("metadata", options)

@@ -3,6 +3,17 @@
   "version": 1,
   "protocols": [
     {
+      "id": "ads1299",
+      "name": "ADS1299",
+      "description": "TI ADS1299 EEG front end on SPI: commands, registers, and each channel in µV",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "on": "spi",
+      "file": "protocols/ads1299/ads1299.js",
+      "size": 9204,
+      "sha256": "3e71c9db74d9280961ce24227bae6902c629243200ee8f22f311606ae1df0396"
+    },
+    {
       "id": "can",
       "name": "CAN",
       "description": "CAN 2.0A/B and CAN FD frames from a transceiver's RX: IDs, data and the CRC",
@@ -107,11 +118,11 @@
       "id": "spi",
       "name": "SPI",
       "description": "Serial Peripheral Interface: SCK, MOSI, MISO and CS",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "signima": "0.0.1",
       "file": "protocols/spi/spi.js",
-      "size": 2810,
-      "sha256": "c93db787618d7b61e0658a38db09d9771b2eff1adc37ecb993da5c0bac7c07af"
+      "size": 2942,
+      "sha256": "4a395859d9db00fb7875116302d0d983c3eff9cdbff6b08bbfc950e2d2df6271"
     },
     {
       "id": "swd",

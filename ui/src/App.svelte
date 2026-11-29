@@ -88,11 +88,12 @@
 
   /** Asks where to save the capture in front, as .sr, .vcd or .csv, and saves it there. */
   async function saveFile() {
-    const capture = activeTab()?.capture;
-    if (!capture?.info) return;
+    const tab = activeTab();
+    const capture = tab?.capture;
+    if (!tab || !capture?.info) return;
     const stem = fileName(capture.path).replace(/\.[^.]*$/, "");
     const path = await save({ title: "Save capture as", defaultPath: `${stem}.sr`, filters: CAPTURE_FILES.slice(1) });
-    if (path) await capture.save(path);
+    if (path) await capture.save(path, tab.savedNames());
   }
 
   /** What the + button and File > New tab open. */
@@ -247,7 +248,7 @@
 
 {#if decoderDialog && decoderDialog.tab.capture?.info}
   <DecoderDialog
-    channels={decoderDialog.tab.capture.info.channels}
+    channels={decoderDialog.tab.labels}
     uses={decoderDialog.tab.decoding.uses}
     editing={decoderDialog.index === null ? null : { index: decoderDialog.index, use: decoderDialog.tab.decoding.uses[decoderDialog.index] }}
     onsave={saveDecoder}

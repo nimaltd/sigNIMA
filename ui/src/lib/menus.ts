@@ -6,7 +6,7 @@ import { analyzers, scanAnalyzers } from "./analyzers.svelte";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { NEW_TABS, type TabKind } from "./new-tab";
 import type { Command } from "./palette";
-import { GITHUB, PLAN } from "./roadmap";
+import { GITHUB, HELP, PLAN } from "./roadmap";
 import {
   FONT_SIZE_DEFAULT,
   FONT_SIZE_MAX,
@@ -268,6 +268,7 @@ export function buildMenus(app: AppActions): Menu[] {
     {
       title: "Help",
       items: [
+        { label: "sigNIMA help", run: () => void openUrl(HELP) },
         { label: "The plan", run: () => void openUrl(PLAN) },
         { label: "sigNIMA on GitHub", run: () => void openUrl(GITHUB) },
         { label: "Report a bug...", run: () => void openUrl(`${GITHUB}/issues/new`) },

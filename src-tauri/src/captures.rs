@@ -183,17 +183,22 @@ pub async fn capture_count(
     }))
 }
 
-/// Writes a capture to a file, away from the window: `.sr`, `.vcd` or `.csv`.
+/// Writes a capture to a file, away from the window: `.sr`, `.vcd` or `.csv`,
+/// its channels named as shown, where they were given names.
 #[tauri::command]
 pub async fn capture_save(
     id: u32,
     path: String,
+    names: Option<Vec<String>>,
     captures: State<'_, Captures>,
 ) -> Result<(), String> {
     let capture = captures.get(id)?;
-    tauri::async_runtime::spawn_blocking(move || files::save(&read(&capture), &PathBuf::from(path)))
-        .await
-        .map_err(|error| error.to_string())?
+    let names = names.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        files::save_named(&read(&capture), &names, &PathBuf::from(path))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// A channel's level at sample 0 and its edges, as numbers of 8 bytes, little

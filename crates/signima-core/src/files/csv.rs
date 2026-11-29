@@ -94,7 +94,7 @@ fn is_level(field: &str) -> bool {
     field == "0" || field == "1"
 }
 
-pub fn write(capture: &Capture, path: &Path) -> FileResult<()> {
+pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
     let file =
         fs::File::create(path).map_err(|error| format!("could not write the file: {error}"))?;
     let mut out = BufWriter::new(file);
@@ -106,10 +106,9 @@ pub fn write(capture: &Capture, path: &Path) -> FileResult<()> {
     .map_err(failed)?;
     writeln!(out, "; Samplerate: {}", rate_text(capture.sample_rate)).map_err(failed)?;
     writeln!(out, "; Samples: {}", capture.samples).map_err(failed)?;
-    let names: Vec<String> = capture
-        .channels
+    let names: Vec<String> = names
         .iter()
-        .map(|channel| channel.name.replace([',', '\n'], " "))
+        .map(|name| name.replace([',', '\n'], " "))
         .collect();
     writeln!(out, "Sample,{}", names.join(",")).map_err(failed)?;
     let mut line = String::new();

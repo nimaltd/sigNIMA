@@ -11,33 +11,49 @@ of terNIMA, netNIMA, bleNIMA and libNIMA: the same look, the same menus and tabs
 
 ---
 
-## 🚧 Where it is
+## ⬇️ Download
 
-sigNIMA is at Phase 8 of the [plan](docs/PLAN.md): it opens and saves capture files
-(sigrok's `.sr`, VCD and CSV), shows them as waveforms with cursors and measurements,
-and decodes UART, SPI, QSPI, I2C, I2S, CAN, USB, SWD, JTAG, 1-Wire, DHT11/DHT22,
-WS2812, PWM, Manchester, Modbus RTU, from
-[sigNIMA-addon](https://github.com/nimaltd/sigNIMA-addon), and any protocol in its
-decoders folder: a packet described in a few lines of YAML, or a decoder in JavaScript. See
-[docs/DECODERS.md](docs/DECODERS.md). It captures from FX2 logic analyzers, with sigrok's fx2lafw firmware, at up to 24 MHz,
-from SUMP analyzers over a serial port, and from every analyzer sigrok supports through
-`sigrok-cli`, when it is installed, with triggers and runs again and again. What changed is in
-[CHANGELOG.md](CHANGELOG.md).
+sigNIMA for Windows, macOS and Linux is on the [Releases](https://github.com/nimaltd/sigNIMA/releases/latest) page:
+
+| OS | File |
+|---|---|
+| Windows 10 and 11, x64 | the `-setup.exe` installer, or the `.msi` |
+| macOS, Apple Silicon and Intel | the `.dmg` |
+| Linux, x64 | the `.AppImage`, or the `.deb` or `.rpm` |
+
+The apps are not signed yet, so the first time:
+
+- **Windows** may say "Windows protected your PC": click **More info**, then **Run anyway**. An FX2 board needs the WinUSB driver, which [Zadig](https://zadig.akeo.ie) installs, as for PulseView.
+- **macOS** may say the app is damaged or cannot be checked: move it to Applications, then run `xattr -cr /Applications/sigNIMA.app` in Terminal.
+- **Linux**: make the AppImage runnable with `chmod +x`. An FX2 board needs a udev rule, as for PulseView, to be opened without root.
+
+How to use it is in the [help](https://nimaltd.github.io/signima/help/), and what changed in each version in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## ✨ What it will do
+## ✨ What it does
 
 - **Capture** from the logic analyzers people have, with the firmware they already use:
-  FX2 boards with fx2lafw, SUMP devices over serial, and every analyzer sigrok-cli
-  supports
-- **Open** sigrok's `.sr`, VCD, CSV and Saleae's binary export, and save `.sr`, so
-  PulseView opens what sigNIMA saves
-- **Waveforms** from the whole capture down to single samples, with cursors and
-  measurements
-- **Decode** UART, SPI, I2C, CAN and more, built in, stacked one on another
-- **Your own protocols** from a folder: a packet on a known bus in a short YAML or JSON
-  file, anything else in JavaScript, picked up with no restart
+  FX2 boards (the 24 MHz clones and the old Saleae Logic) with sigrok's fx2lafw, which
+  ships with sigNIMA; SUMP analyzers over a serial port; and every analyzer sigrok
+  supports, through `sigrok-cli` when it is installed. A capture is drawn as it comes.
+- **Triggers:** each channel's edge or level, all at once; FX2 boards and sigrok-cli
+  wait for it in software, a SUMP analyzer in its own hardware. **Again** runs again
+  and again, keeping the last 20 runs, and can stop where a decoder finds a text.
+- **Open and save** sigrok's `.sr`, VCD and CSV: PulseView opens what sigNIMA saves.
+- **Waveforms** from the whole capture down to single samples, quick on a billion:
+  cursors, the time and frequency between them, each pulse's width, period and duty
+  cycle, signals shown double height, and channels named as you wire them: "D1 UART TX".
+- **Decode** UART, SPI, QSPI, I2C, I2S, CAN and CAN FD, USB, SWD, JTAG, 1-Wire,
+  DHT11/DHT22, WS2812, PWM and servo, Manchester, Modbus RTU and the ADS1299, stacked
+  one on another, in rows under the waveforms and in a list to search and export.
+- **Protocols from [sigNIMA-addon](https://github.com/nimaltd/sigNIMA-addon):**
+  installed with sigNIMA, and updated from inside it with no new release.
+- **Your own protocols** from a folder: a packet on UART, SPI, I2C or CAN in a few
+  lines of YAML or JSON, anything else in JavaScript, picked up with no restart. See
+  [docs/DECODERS.md](docs/DECODERS.md).
+
+What comes later is in the [plan](docs/PLAN.md).
 
 ---
 

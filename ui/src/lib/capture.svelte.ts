@@ -81,12 +81,22 @@ export class CaptureState {
     return this.from <= 0 && this.to >= this.total - 1e-6;
   }
 
-  /** A live capture grew to `samples`: the view goes on showing all of it, if it did. */
-  grow(samples: number): void {
+  /**
+   * A live capture grew to `samples`: the view goes on showing all of it, if it did. With `follow` seconds, it
+   * shows the newest that many seconds, while it shows the end: a look further back stays where it is.
+   */
+  grow(samples: number, follow = 0): void {
     if (!this.info || samples <= this.info.samples) return;
     const all = this.showsAll();
+    const atEnd = this.to >= this.total - 1e-6;
     this.info = { ...this.info, samples };
-    if (all) this.fit();
+    if (follow > 0 && atEnd) this.showEnd(follow * this.info.sample_rate);
+    else if (all) this.fit();
+  }
+
+  /** Shows the last `span` samples, or all of them when there are fewer. */
+  showEnd(span = this.to - this.from): void {
+    this.setRange(this.total - span, this.total);
   }
 
   /** A live capture is done: it is what `info` says now, kept where the view was. */
@@ -167,11 +177,12 @@ export class CaptureState {
     });
   }
 
-  async save(path: string): Promise<void> {
+  /** Saves the capture to a file, its channels named as `names` says, an empty one keeping its own. */
+  async save(path: string, names: string[] = []): Promise<void> {
     if (!this.info) return;
     this.note = `Saving to ${path}...`;
     try {
-      await invoke("capture_save", { id: this.info.id, path });
+      await invoke("capture_save", { id: this.info.id, path, names });
       this.note = `Saved to ${path}`;
     } catch (error) {
       this.note = `Not saved: ${error}`;

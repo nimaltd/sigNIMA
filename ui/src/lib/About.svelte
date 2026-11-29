@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import icon from "../../../src-tauri/icons/icon.svg";
-  import { GITHUB, PLAN } from "./roadmap";
+  import { GITHUB, HELP } from "./roadmap";
 
   let { version, onclose }: { version: string; onclose: () => void } = $props();
 
@@ -40,7 +40,7 @@
       Apache License 2.0
     </p>
     <div class="buttons">
-      <button onclick={() => openUrl(PLAN)}>The plan</button>
+      <button onclick={() => openUrl(HELP)}>Help</button>
       <button onclick={() => openUrl(GITHUB)}>GitHub</button>
       <button class="primary" onclick={onclose}>Close</button>
     </div>

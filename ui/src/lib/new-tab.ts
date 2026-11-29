@@ -30,7 +30,7 @@ export const NEW_TABS: NewTab[] = [
   {
     kind: "file",
     label: "Open capture file",
-    detail: "sigrok's .sr, VCD, CSV or Saleae's binary export",
+    detail: "sigrok's .sr, VCD or CSV",
     shortcut: keys("Ctrl+O", "Cmd+O"),
     phase: 1,
   },

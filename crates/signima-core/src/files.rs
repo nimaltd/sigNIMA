@@ -30,10 +30,27 @@ pub fn open(path: &Path) -> FileResult<Capture> {
 
 /// Writes a capture to a file: `.sr`, `.vcd` or `.csv`.
 pub fn save(capture: &Capture, path: &Path) -> FileResult<()> {
+    save_named(capture, &[], path)
+}
+
+/// Writes a capture to a file, its channels named as `names` says: a channel
+/// with no name there, or an empty one, keeps its own.
+pub fn save_named(capture: &Capture, names: &[String], path: &Path) -> FileResult<()> {
+    let names: Vec<&str> = capture
+        .channels
+        .iter()
+        .enumerate()
+        .map(|(index, channel)| {
+            names
+                .get(index)
+                .filter(|name| !name.trim().is_empty())
+                .map_or(channel.name.as_str(), |name| name.trim())
+        })
+        .collect();
     match extension(path).as_str() {
-        "sr" => srzip::write(capture, path),
-        "vcd" => vcd::write(capture, path),
-        "csv" => csv::write(capture, path),
+        "sr" => srzip::write(capture, &names, path),
+        "vcd" => vcd::write(capture, &names, path),
+        "csv" => csv::write(capture, &names, path),
         other => Err(format!(
             "sigNIMA writes .sr, .vcd and .csv files, not .{other} ones"
         )),
@@ -154,6 +171,26 @@ mod tests {
             assert!(back.samples <= capture.samples, "{name}");
         }
         assert_eq!(open(&dir.file("capture.sr")).unwrap().samples, 5000);
+    }
+
+    #[test]
+    fn channels_are_written_with_the_names_given() {
+        let dir = TempDir::new("files-named");
+        let capture = sample_capture();
+        let names = ["D0 Clock".to_string(), String::new()];
+        for (file, second) in [
+            ("named.sr", "D0 Clock"),
+            ("named.vcd", "D0_Clock"),
+            ("named.csv", "D0 Clock"),
+        ] {
+            let path = dir.file(file);
+            save_named(&capture, &names, &path).unwrap();
+            let back = open(&path).unwrap();
+            assert_eq!(back.channels[0].name, second, "{file}");
+            // One with no name given keeps its own, and the edges are as they were.
+            assert_eq!(back.channels[1].name, capture.channels[1].name, "{file}");
+            assert_eq!(back.channels[0].edges, capture.channels[0].edges, "{file}");
+        }
     }
 
     #[test]

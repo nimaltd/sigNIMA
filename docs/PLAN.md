@@ -435,8 +435,8 @@ H503 here, through the FX2 board.
 
 ### Phase 9: 1.0
 
-- [ ] 1.0.0 for Windows, macOS and Linux, not signed yet
-- [ ] Help pages on the website, linked from the Help menu, the About box and the README
+- [x] 1.0.0 for Windows, macOS and Linux, not signed yet
+- [x] Help pages on the website, linked from the Help menu, the About box and the README
 
 ### Later
 

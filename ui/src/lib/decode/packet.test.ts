@@ -151,10 +151,42 @@ frame:
   assert.deepEqual(texts(result, "packets"), ["temperature=300 mode=run", "temperature=-100 mode=idle"]);
 });
 
+test("on SPI, an ADS1299's data frames: a status, and 24-bit channels in µV", () => {
+  // Bytes as the SPI decoder hands them on, MISO's, each chip select's ended by its release.
+  const frame = (at: number, words: number[]): Output[] => {
+    const bytes = words.flatMap((word) => [(word >> 16) & 0xff, (word >> 8) & 0xff, word & 0xff]);
+    const out: Output[] = bytes.map((miso, index) => ({ start: at + index * 10, end: at + index * 10 + 8, value: { mosi: 0, miso } }));
+    return [...out, { start: at + bytes.length * 10, end: at + bytes.length * 10, value: { release: true } }];
+  };
+  const input = [...frame(0, [0xc00000, 256, 0xffffff]), ...frame(1000, [0xc01000, 0x7fffff, 0])];
+  // 2 × VREF / gain / 2^24 volts a code: 4.5 V and a gain of 24, in µV.
+  const text = `
+name: ADS1299, two channels
+on: spi
+line: miso
+endian: big
+frame:
+  - status: { type: u24, show: hex }
+  - ch1: { type: i24, scale: 0.0223517, unit: µV }
+  - ch2: { type: i24, scale: 0.0223517, unit: µV }
+`;
+  const result = decode(text, input);
+  assert.equal(result.problem, undefined);
+  assert.deepEqual(texts(result, "packets"), [
+    "status=0xC00000 ch1=5.72204 µV ch2=-0.0223517 µV",
+    "status=0xC01000 ch1=187500 µV ch2=0 µV",
+  ]);
+  // A decoder on top gets what they are worth.
+  const values = result.outputs.map((output) => (output.value as { values: Record<string, number> }).values);
+  assert.equal(values[0].ch1, 256 * 0.0223517);
+  assert.equal(values[0].status, 0xc00000);
+});
+
 test("a description that is wrong says where", () => {
   assert.throws(() => describe("name: X\non: uart\nframe: [ { a: u8 }\n", "x.yaml"), /line \d+/);
   assert.throws(() => describe("name: X\non: uart\nframe:\n  - a: u12\n", "x.yaml"), /frame item 1 \(a\): a type of u12/);
   assert.throws(() => describe("name: X\non: uart\nframe:\n  - a: { bytes: n }\n", "x.yaml"), /takes its length from n/);
+  assert.throws(() => describe("name: X\non: uart\nframe:\n  - a: { type: i24, scale: much }\n", "x.yaml"), /a scale of "much"/);
   assert.throws(() => describe("name: X\nframe:\n  - a: u8\n", "x.yaml"), /on: uart/);
   // JSON is YAML too.
   assert.equal(describe('{"name": "J", "on": "uart", "frame": [{"a": "u16be"}]}', "j.json").id, "j");

@@ -161,10 +161,12 @@ Each item of `frame` is a name and what it is:
 
 - A byte or a list of bytes, `0xAA` or `[0x55, 0xAA]`: fixed bytes. When the
   packet starts with them, what comes before them is skipped.
-- `u8`, `i8`, `u16`, `i16`, `u24`, `u32`, `i32`, each with `le` or `be` to say
-  its byte order, and `f32`, `f64`. With `names:` a value shows by its name,
-  with `bits:` as bit fields, `7: busy` or `3-0: channel`, and with
-  `show: hex` in hex.
+- `u8`, `i8`, `u16`, `i16`, `u24`, `i24`, `u32`, `i32`, each with `le` or `be`
+  to say its byte order, and `f32`, `f64`. With `names:` a value shows by its
+  name, with `bits:` as bit fields, `7: busy` or `3-0: channel`, and with
+  `show: hex` in hex. With `scale:`, `offset:` and `unit:` it shows what it is
+  worth, value × scale + offset, such as an ADC's codes in µV, and a decoder on
+  top gets that.
 - `bytes` and `text`: `{ bytes: 4 }`, `{ bytes: len }` from a field before it,
   or `{ bytes: rest }`, the rest of the packet but the fields after it, which
   must have fixed sizes. `{ type: text, until: 0x00 }` ends at a byte.
@@ -175,6 +177,31 @@ Each item of `frame` is a name and what it is:
 
 What a packet holds shows in its Packets row, each field in Fields, and what
 went wrong in Errors. A decoder on top of it gets `{ packet, values }`.
+
+### A chip on SPI: the ADS1299
+
+An SPI chip's data is a packet too. The ADS1299's data frame, read in SPI mode 1
+while it reads continuously, is a status of 24 bits and a signed 24-bit number a
+channel; each is worth 2 × VREF / gain / 2^24 volts, 0.0223517 µV at 4.5 V and a
+gain of 24:
+
+```yaml
+name: ADS1299 samples
+on: spi
+line: miso
+endian: big
+frame:
+  - status: { type: u24, bits: { 19-12: lead_off_p, 11-4: lead_off_n, 3-0: gpio } }
+  - ch1: { type: i24, scale: 0.0223517, unit: µV }
+  - ch2: { type: i24, scale: 0.0223517, unit: µV }
+  # and so on, to ch8
+```
+
+For more than a packet, such as its commands and registers, a decoder in
+JavaScript reads both lines: `on: "spi"` and `s.input`, each word's
+`{ mosi, miso }`, and `{ release: true }` where the chip select let go.
+sigNIMA-addon's [ADS1299](https://github.com/nimaltd/sigNIMA-addon/blob/main/protocols/ads1299/ads1299.js)
+is written so, with each channel's gain read from its CHnSET register.
 
 ## When something goes wrong
 

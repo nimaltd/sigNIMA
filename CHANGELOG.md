@@ -5,6 +5,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-29
+
+The first release.
+
 ### Added
 
 - The plan, in `docs/PLAN.md`.
@@ -70,8 +74,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   channel at a level, with a tenth of the capture from before it.
 - The decoders folder is in Documents on Windows, macOS and Linux, outside the app, so
   installing, updating or taking sigNIMA out never touches it.
-- Captures through sigrok-cli, when it is installed: DSLogic, Kingst LA, the Raspberry
-  Pi Pico and every other analyzer sigrok supports, and its demo device, to try
+- Captures through sigrok-cli, when it is installed: DSLogic, Saleae's Logic16 and Logic
+  Pro, ASIX SIGMA and every other analyzer sigrok supports, Kingst LA and the Raspberry
+  Pi Pico too with its newer builds, and its demo device, to try
   sigNIMA with no analyzer at all. sigNIMA finds it in PATH, where its installer puts
   it, or where `SIGROK_CLI` says. Its devices are listed with the others, with their
   own logic channels and rates, and a capture tab runs them for a length or until
@@ -111,6 +116,23 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - Double-height signals: a click on a signal's name shows it twice as high, and View >
   Double-height signals all of them. Saved with the tab.
+- Channels named: a right-click on a channel's name gives it one, kept with the tab and
+  written in the files it is saved to. Each channel shows its number and its name,
+  "D1 UART TX", a file's names too, and the names' column grows to fit them.
+- The rows scroll when there are more than fit, under the ruler, with the scroll bar or
+  the wheel over the names.
+- While a capture runs, the view can show the newest 1 ms to 10 s as they come, chosen
+  over the waveforms and kept with the tab. A look further back stays where it is, and
+  End goes back to the newest.
+- Add decoder has a search, by name, protocol, description or file: the arrows choose,
+  and Enter adds the one chosen. The options line up in their rows, however their names
+  wrap.
+- The line under the waveforms keeps room for each value, so moving the pointer moves
+  no text.
+- Packets: `i24`, and `scale`, `offset` and `unit` on a number, to show what it is
+  worth, such as an ADC's codes in µV.
+- ADS1299 from sigNIMA-addon: TI's EEG front end on SPI, its commands, registers and
+  each channel in µV.
 
 ### Changed
 
@@ -125,4 +147,5 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - An FX2 capture no longer says samples were lost when it was too short to tell, with
   the USB transfers still on their way when it ended.
 
-[Unreleased]: https://github.com/nimaltd/sigNIMA/commits/main
+[Unreleased]: https://github.com/nimaltd/sigNIMA/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/nimaltd/sigNIMA/releases/tag/v1.0.0

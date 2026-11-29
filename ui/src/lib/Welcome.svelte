@@ -5,7 +5,7 @@
   import Donate from "./Donate.svelte";
   import { logo } from "./logo";
   import { NEW_TABS } from "./new-tab";
-  import { CURRENT_PHASE, GITHUB, PHASES, PLAN, phaseName } from "./roadmap";
+  import { GITHUB, HELP } from "./roadmap";
   import { shortcutLabel } from "./shortcuts";
 
   // The page each app opens on, as terNIMA's, netNIMA's, bleNIMA's and libNIMA's: the
@@ -25,7 +25,6 @@
   const capture = NEW_TABS[0];
   const file = NEW_TABS[1];
   const drawn = logo();
-  const lastPhase = PHASES[PHASES.length - 1].number;
 
   onMount(() => {
     if (!analyzers.scanned) void scanAnalyzers();
@@ -59,14 +58,10 @@
   <div class="lines">
     <p><span class="version">v{version}</span>&nbsp; a logic analyzer for embedded developers</p>
     <p><button class="link" onclick={() => void openUrl(GITHUB)}>{GITHUB}</button></p>
-    <p><span class="dim">Plan:</span> <button class="link" onclick={() => void openUrl(PLAN)}>{PLAN}</button></p>
+    <p><span class="dim">Help:</span> <button class="link" onclick={() => void openUrl(HELP)}>{HELP}</button></p>
   </div>
 
   <div class="table">
-    <span class="label">Phase</span>
-    <span>{CURRENT_PHASE} of {lastPhase}: {phaseName(CURRENT_PHASE)}</span>
-    <span class="label">Next</span>
-    <span>Phase {CURRENT_PHASE + 1}: {phaseName(CURRENT_PHASE + 1)}</span>
     <span class="label">Plugged in</span>
     <span class:dim={boards.length === 0}>
       {boards.length > 0 ? boards.map((found) => found.name).join(", ") : analyzers.scanned ? "no analyzer" : "..."}
@@ -76,7 +71,7 @@
       <span title={analyzers.sigrok.path}>{analyzers.sigrok.version}: every analyzer sigrok supports, through it</span>
     {:else if analyzers.scanned}
       <span class="dim">
-        not found: it brings DSLogic, Kingst, the Pico and 200 more.
+        not found: it brings DSLogic, Saleae's Logic16 and Logic Pro, ASIX SIGMA and more.
         <button class="link" onclick={() => void openUrl(SIGROK_DOWNLOADS)}>Get it</button>
       </span>
     {:else}
@@ -85,7 +80,7 @@
     <span class="label">Analyzers</span>
     <span>FX2 boards with fx2lafw, SUMP analyzers on a serial port, and sigrok-cli's</span>
     <span class="label">Files</span>
-    <span>sigrok's .sr, VCD, CSV and Saleae's binary export</span>
+    <span>sigrok's .sr, VCD and CSV, opened and saved: PulseView opens what sigNIMA saves</span>
     <span class="label">Decoders</span>
     <span>from sigNIMA-addon, updated in Decode &gt; Protocols, and any you write, in YAML or JavaScript, in a folder of your own</span>
   </div>

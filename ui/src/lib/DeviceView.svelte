@@ -114,6 +114,19 @@
     changed();
   }
 
+  /** What the view can show while a capture runs: the newest so many seconds, or with 0 all of it. */
+  const FOLLOWS = [0, 0.001, 0.01, 0.1, 1, 10];
+
+  /** Shows the newest `seconds` while it runs, from now on and at once; 0 shows the whole capture. */
+  function setFollow(seconds: number) {
+    tab.follow = seconds;
+    changed();
+    const capture = tab.capture;
+    if (!capture?.info) return;
+    if (seconds > 0) capture.showEnd(seconds * capture.info.sample_rate);
+    else capture.fit();
+  }
+
   function lengthText(value: number): string {
     return value === 0 ? "Until stopped" : formatTime(value);
   }
@@ -125,7 +138,7 @@
   <div class="bar">
     <label>
       Analyzer
-      <select class="field" value={tab.device} disabled={tab.run.running} onchange={(event) => setDevice(event.currentTarget.value)}>
+      <select class="field analyzer" title={found?.name ?? ""} value={tab.device} disabled={tab.run.running} onchange={(event) => setDevice(event.currentTarget.value)}>
         {#if !found}
           <option value={tab.device}>{analyzers.found.length === 0 ? "None plugged in" : tab.device || "Pick one"}</option>
         {/if}
@@ -181,15 +194,27 @@
           {/each}
         </select>
       </label>
+      <label
+        title="While it runs, the view shows the whole capture, or the newest so many seconds as they come. Looking further back, it stays there; End goes back to the newest."
+      >
+        Show
+        <select class="field" value={tab.follow} onchange={(event) => setFollow(Number(event.currentTarget.value))}>
+          {#each FOLLOWS as value (value)}
+            <option {value}>{value === 0 ? "all of it" : `the last ${formatTime(value)}`}</option>
+          {/each}
+        </select>
+      </label>
     {/if}
     <button
       class="btn small"
       class:on={tab.showTrigger || conditions.size > 0}
       aria-pressed={tab.showTrigger}
-      title="When the capture starts: each channel's edge or level, all at once"
+      title={conditions.size > 0
+        ? `Starts when ${summaryOf(tab.trigger, channelName)}`
+        : "When the capture starts: each channel's edge or level, all at once"}
       onclick={() => (tab.showTrigger = !tab.showTrigger)}
     >
-      Trigger{conditions.size > 0 ? `: ${summaryOf(tab.trigger, channelName)}` : ""}
+      Trigger
     </button>
     <label class="check" title="Run again and again, keeping the last {MOST_RUNS} runs, until stopped">
       <input
@@ -314,9 +339,9 @@
           Every other analyzer sigrok supports comes through sigrok-cli {analyzers.sigrok.version}, as do its
           demo device, to try sigNIMA with no analyzer at all.
         {:else}
-          Every other analyzer sigrok supports, such as DSLogic, Kingst LA and the Raspberry Pi Pico, comes through
-          sigrok-cli, once it is installed: sigNIMA finds it in PATH and where its installer puts it, or where
-          SIGROK_CLI says.
+          Every other analyzer sigrok supports, such as DSLogic, Saleae's Logic16 and Logic Pro and ASIX SIGMA, comes
+          through sigrok-cli, once it is installed, and with sigrok's newer builds Kingst LA and the Raspberry Pi Pico
+          too: sigNIMA finds it in PATH and where its installer puts it, or where SIGROK_CLI says.
         {/if}
       </p>
     </div>
@@ -351,6 +376,11 @@
   .bar .field {
     height: 26px;
     font-size: 12px;
+  }
+
+  /* An analyzer's name can be long: it is cut, and the list shows it whole. */
+  .bar .analyzer {
+    max-width: 260px;
   }
 
   .status {
