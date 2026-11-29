@@ -101,8 +101,8 @@ its own, when the user has it installed:
 - sigNIMA says which devices need it, and where to get it, when it is not found
 
 Saleae's newer analyzers (Logic 8, Logic Pro) speak only to Saleae's own Logic 2.
-Phase 11 starts them through Logic 2's automation API, with Logic 2 running, and reads
-what they took from its raw export.
+A later version starts them through Logic 2's automation API, with Logic 2 running,
+and reads what they took from its raw export, once there is one to test with.
 
 ---
 
@@ -283,7 +283,8 @@ edge store -> edges in chunks -> decoder Workers -> annotations -> rows, list, s
 
 ## Open questions
 
-1. **Saleae Logic 8 and Pro:** through Logic 2's automation API, in Phase 11.
+1. **Saleae Logic 8 and Pro:** through Logic 2's automation API, in Later, once there is
+   one to test with.
 
 Answered in November 2026: no firmware of our own, only the standard ones; many kinds
 of analyzer, the FX2 first; protocols easy to add, from a folder; fx2lafw's files ship
@@ -487,18 +488,15 @@ sigrok-cli, whose hantek-6xxx driver takes it, with Analog ticked.
   firmware 6.0: found, captures of 8, 16 and 24 channels to all its memory, a level
   trigger, patterns of 3, 8 and 12 channels with GPIO 0 and 1 joined, Stop while it
   waits and as its samples come. Its inputs were open, so no signal was checked
-- [ ] Saleae's Logic 8, Logic Pro 8 and Logic Pro 16 through Logic 2's automation API,
-  with Logic 2 running: their digital and analog channels, taken there and read from
-  its raw export
-- [ ] Kingst LA and DSLogic need their makers' firmware, which cannot ship in sigNIMA:
+- [x] Kingst LA and DSLogic need their makers' firmware, which cannot ship in sigNIMA:
   they stay with sigrok-cli, whose newer builds bring the Kingst
 
-Done when a capture comes from a Pico, and from a Saleae through Logic 2, each where
-there is one to test with.
+Done when a capture comes from a Pico. Saleae's newer analyzers, through Logic 2, wait
+in Later for one to test with.
 
 ### Phase 12: 1.0
 
-- [ ] 1.0.0 for Windows, macOS and Linux, not signed yet, released on GitHub with its
+- [x] 1.0.0 for Windows, macOS and Linux, not signed yet, released on GitHub with its
   pages on the website
 
 ### Later
@@ -506,6 +504,9 @@ there is one to test with.
 - [ ] Hantek's 6022BE and 6022BL USB scopes, two channels, directly: fx2lafw's builds
   for them come in the same package as the ones sigNIMA ships, with the same licence.
   Sainsmart's DDS120 and the YiXingDianZi MDSO, the same. Waits for one to test with
+- [ ] Saleae's Logic 8, Logic Pro 8 and Logic Pro 16 through Logic 2's automation API,
+  with Logic 2 running: their digital and analog channels, taken there and read from
+  its raw export. Waits for one to test with
 - [ ] Scopes whose rate sigrok-cli cannot set, as Rigol's, Siglent's and Hameg's: their
   timebase, and a frame at a time. Waits for one to test with
 - [ ] A decoded UART sent on to terNIMA
