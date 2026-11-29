@@ -10,6 +10,7 @@ pub mod settings;
 pub mod sigrok;
 pub mod sump;
 mod tomlfile;
+pub mod trigger;
 pub mod workspace;
 
 /// The version of sigNIMA, from the workspace's `Cargo.toml`.

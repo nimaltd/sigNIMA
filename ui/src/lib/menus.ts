@@ -19,7 +19,7 @@ import {
   type ThemeChoice,
 } from "./settings.svelte";
 import { isMac, keys, matches } from "./shortcuts";
-import { activeTab, closeTab, showTab, tabs, view } from "./tabs.svelte";
+import { activeTab, changed, closeTab, showTab, tabs, view } from "./tabs.svelte";
 
 export type Item = {
   label: string;
@@ -48,6 +48,8 @@ export type AppActions = {
   saveFile(): void;
   /** Opens the dialog that adds a decoder to the capture in front. */
   addDecoder(): void;
+  /** Opens the protocols from sigNIMA-addon, to install and update them. */
+  protocols(): void;
   /** Opens the app's settings. */
   settings(): void;
   /** Opens the command palette. */
@@ -71,8 +73,6 @@ export function buildMenus(app: AppActions): Menu[] {
   /** The capture in front, once it is open. */
   const capture = () => (activeTab()?.capture?.info ? activeTab()!.capture : null);
   const hasTabs = () => tabs.length > 1;
-  /** An item a later phase brings: listed, greyed out, with its phase. */
-  const later = (label: string, phase: number, shortcut?: string): Item => ({ label, phase, shortcut });
 
   return [
     {
@@ -210,22 +210,42 @@ export function buildMenus(app: AppActions): Menu[] {
             if (tab) void tab.startCapture(analyzers.found.find((found) => found.id === tab.device));
           },
         },
-        later("Run again and again", 7),
+        {
+          label: "Run again and again",
+          enabled: () => activeTab()?.kind === "device",
+          checked: () => activeTab()?.again === true,
+          run: () => {
+            const tab = activeTab();
+            if (tab) {
+              tab.again = !tab.again;
+              changed();
+            }
+          },
+        },
         {
           label: "Stop",
           shortcut: "Shift+F5",
-          enabled: () => activeTab()?.run.running === true,
+          enabled: () => activeTab()?.run.running === true || activeTab()?.run.between === true,
           run: () => activeTab()?.stopCapture(),
         },
         null,
         { label: "Look for analyzers again", run: () => void scanAnalyzers() },
-        later("Trigger...", 7),
+        {
+          label: "Trigger...",
+          enabled: () => activeTab()?.kind === "device",
+          checked: () => activeTab()?.showTrigger === true,
+          run: () => {
+            const tab = activeTab();
+            if (tab) tab.showTrigger = !tab.showTrigger;
+          },
+        },
       ],
     },
     {
       title: "Decode",
       items: [
         { label: "Add decoder...", enabled: () => capture() !== null, run: app.addDecoder },
+        { label: "Protocols...", run: app.protocols },
         null,
         { label: "Open decoders folder", run: () => void invoke("decoders_open_folder") },
         { label: "New decoder...", run: () => void invoke("decoders_new") },

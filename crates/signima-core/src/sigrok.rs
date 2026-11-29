@@ -11,12 +11,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use crate::capture::{Capture, EdgeBuilder};
 use crate::files::parse_rate;
 use crate::fx2::Progress;
+use crate::trigger::{Trigger, Waiting};
 
 /// How long a scan or a look at a device may take: some drivers wait on their hardware.
 const ASK_TIMEOUT: Duration = Duration::from_secs(20);
@@ -292,6 +293,8 @@ pub struct Setup {
     pub samples: u64,
     /// The logic channels, by their names: bit n of a sample is the nth of them.
     pub channels: Vec<String>,
+    /// When the capture starts, found in the samples as they come, as for an FX2 board.
+    pub trigger: Option<Trigger>,
 }
 
 impl Setup {
@@ -307,7 +310,8 @@ impl Setup {
             "-O".into(),
             "binary".into(),
         ];
-        if self.samples == 0 {
+        // With a trigger, the samples before it come too: it runs until it is stopped, once the capture is whole.
+        if self.samples == 0 || self.trigger.is_some() {
             args.push("--continuous".into());
         } else {
             args.push("--samples".into());
@@ -329,6 +333,7 @@ pub fn capture(
     setup: &Setup,
     stop: &Arc<AtomicBool>,
     progress: &dyn Fn(&Progress),
+    live: Option<&RwLock<Capture>>,
 ) -> Result<(Capture, Progress), String> {
     if setup.channels.is_empty() {
         return Err("this device has no logic channels".into());
@@ -362,7 +367,9 @@ pub fn capture(
         })
     };
     let mut builder = EdgeBuilder::new(setup.channels.clone());
-    let read = read_samples(stdout, setup, &mut builder, progress);
+    let read = read_samples(stdout, setup, &mut builder, progress, live);
+    // Whole, or stopped: either way sigrok-cli is done.
+    let _ = child.lock().unwrap_or_else(PoisonError::into_inner).kill();
     let _ = watcher.join();
     let status = child
         .lock()
@@ -370,9 +377,9 @@ pub fn capture(
         .wait()
         .ok();
     let said = errors.join().unwrap_or_default();
-    let mut now = read?;
+    let (mut now, triggered) = read?;
     let stopped = stop.load(Ordering::Relaxed);
-    let samples = builder.len();
+    let samples = builder.len() - builder.origin();
     if samples == 0 {
         return Err(last_lines(&said).unwrap_or_else(|| {
             if stopped {
@@ -383,12 +390,16 @@ pub fn capture(
         }));
     }
     now.samples = samples;
-    now.state = if stopped || status.is_some_and(|status| status.success()) {
+    let whole = setup.samples > 0 && samples >= setup.samples;
+    now.state = if !triggered {
+        "Stopped before the trigger came: the last of what came is kept".into()
+    } else if stopped || whole || status.is_some_and(|status| status.success()) {
         "Done".into()
     } else {
         last_lines(&said).unwrap_or_else(|| "sigrok-cli stopped early".into())
     };
-    let capture = builder.finish(setup.rate, samples);
+    let came = builder.len();
+    let capture = builder.finish(setup.rate, came);
     now.edges = capture
         .channels
         .iter()
@@ -397,25 +408,36 @@ pub fn capture(
     Ok((capture, now))
 }
 
-/// Reads raw samples of `setup.unit()` bytes each to the end, into `builder`, telling how it goes.
+/// Reads raw samples of `setup.unit()` bytes each to the end, into `builder`, telling how it goes, and
+/// bringing `live`, the copy shown while it runs, up to them.
 pub fn read_samples<R: Read>(
     mut reader: R,
     setup: &Setup,
     builder: &mut EdgeBuilder,
     progress: &dyn Fn(&Progress),
-) -> Result<Progress, String> {
+    live: Option<&RwLock<Capture>>,
+) -> Result<(Progress, bool), String> {
     let unit = setup.unit();
+    let mut waiting = Waiting::new(setup.trigger.clone(), setup.samples, setup.rate);
     let mut buffer = vec![0u8; 1 << 20];
     // A sample cut in two by a read waits here for the rest of it.
     let mut kept = 0usize;
     let started = Instant::now();
     let mut told = Instant::now();
+    let state = |waiting: &Waiting| {
+        if waiting.triggered() {
+            "Capturing".to_string()
+        } else {
+            "Waiting for the trigger".to_string()
+        }
+    };
     let mut now = Progress {
-        state: "Capturing".into(),
+        state: state(&waiting),
         ..Progress::default()
     };
     progress(&now);
-    loop {
+    let mut done = false;
+    while !done {
         let count = match reader.read(&mut buffer[kept..]) {
             Ok(0) => break,
             Ok(count) => count,
@@ -423,20 +445,33 @@ pub fn read_samples<R: Read>(
             Err(error) => return Err(format!("could not read from sigrok-cli: {error}")),
         };
         let have = kept + count;
-        let whole = have - have % unit;
+        let room = usize::try_from(waiting.room(builder).saturating_mul(unit as u64))
+            .unwrap_or(usize::MAX);
+        let whole = (have - have % unit).min(room);
         builder.push_bytes(&buffer[..whole], unit);
         buffer.copy_within(whole..have, 0);
         kept = have - whole;
+        done = waiting.after_samples(builder);
         if told.elapsed() >= Duration::from_millis(250) {
             told = Instant::now();
-            now.samples = builder.len();
+            if let Some(live) = live
+                && waiting.triggered()
+            {
+                builder.publish(&mut live.write().unwrap_or_else(PoisonError::into_inner));
+            }
+            now.samples = if waiting.triggered() {
+                builder.len() - builder.origin()
+            } else {
+                0
+            };
             now.seconds = started.elapsed().as_secs_f64();
+            now.state = state(&waiting);
             progress(&now);
         }
     }
-    now.samples = builder.len();
+    now.samples = builder.len() - builder.origin();
     now.seconds = started.elapsed().as_secs_f64();
-    Ok(now)
+    Ok((now, waiting.triggered()))
 }
 
 #[cfg(test)]
@@ -528,6 +563,7 @@ Supported configuration options across all channel groups:
             rate: 1_000_000,
             samples: 1000,
             channels: (0..8).map(|index| format!("D{index}")).collect(),
+            trigger: None,
         };
         assert_eq!(
             setup.args().join(" "),
@@ -545,6 +581,13 @@ Supported configuration options across all channel groups:
                 .ends_with(&["--continuous".to_string()])
         );
         assert_eq!(until_stopped.unit(), 2);
+        // With a trigger, the samples before it come too, and it is stopped once the capture is whole.
+        let triggered = Setup {
+            samples: 1000,
+            trigger: Some(Trigger::default()),
+            ..until_stopped
+        };
+        assert!(triggered.args().ends_with(&["--continuous".to_string()]));
     }
 
     /// Hands out its bytes a few at a time, cutting samples in two.
@@ -572,9 +615,12 @@ Supported configuration options across all channel groups:
             rate: 1000,
             samples: 100,
             channels: (0..16).map(|index| format!("D{index}")).collect(),
+            trigger: None,
         };
         let mut builder = EdgeBuilder::new(setup.channels.clone());
-        let done = read_samples(Trickle(bytes, 3), &setup, &mut builder, &|_| {}).unwrap();
+        let (done, triggered) =
+            read_samples(Trickle(bytes, 3), &setup, &mut builder, &|_| {}, None).unwrap();
+        assert!(triggered);
         assert_eq!(done.samples, 100);
         let capture = builder.finish(1000, 100);
         assert_eq!(

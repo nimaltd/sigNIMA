@@ -5,6 +5,7 @@
 // No console window next to the app in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod addons;
 mod analyzers;
 mod captures;
 mod decoders;
@@ -135,6 +136,7 @@ fn main() {
             app.manage(captures::Captures::default());
             app.manage(analyzers::Running::default());
             app.manage(decoders::DecodersFolder::new(app.handle()));
+            app.manage(addons::AddonsFolder::new(app.handle()));
             if let Some(main) = app.get_webview_window("main") {
                 // Before the window shows, so it never changes size in sight.
                 window::set_menu_font_size(&main, menu_font_size);
@@ -168,6 +170,10 @@ fn main() {
             analyzers::capture_stop,
             decoders::decoders_folder,
             decoders::decoders_list,
+            addons::addons_state,
+            addons::addons_files,
+            addons::addons_install,
+            addons::addons_remove,
             decoders::decoders_open_folder,
             decoders::decoders_new,
             save_text,

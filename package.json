@@ -11,7 +11,8 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "node --test \"ui/src/**/*.test.ts\"",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "addons": "node scripts/sync-addons.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

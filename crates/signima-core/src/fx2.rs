@@ -9,8 +9,8 @@
 //! on bulk endpoint 0x82, one byte a sample, or two for 16 channels.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use nusb::MaybeFuture;
@@ -18,6 +18,7 @@ use nusb::transfer::{Buffer, Bulk, ControlIn, ControlOut, ControlType, In, Recip
 use serde::Serialize;
 
 use crate::capture::{Capture, EdgeBuilder};
+use crate::trigger::{Trigger, Waiting};
 
 /// An FX2 analyzer sigNIMA knows: its USB ids, and the fx2lafw file for it.
 #[derive(Clone, Copy, Debug)]
@@ -167,6 +168,9 @@ pub fn start_command(rate: u64, wide: bool) -> Result<[u8; 3], String> {
     Err(format!("an FX2 cannot sample at {rate} a second"))
 }
 
+/// The USB transfers kept queued while a board captures, each about 10 ms of samples.
+const TRANSFERS: usize = 32;
+
 /// What a capture is to do.
 #[derive(Clone, Debug)]
 pub struct Setup {
@@ -179,6 +183,8 @@ pub struct Setup {
     pub channels: usize,
     /// Where the fx2lafw files are.
     pub firmware: PathBuf,
+    /// When the capture starts, found in the samples: the board has no trigger of its own.
+    pub trigger: Option<Trigger>,
 }
 
 /// How a capture is going, for the window.
@@ -314,6 +320,7 @@ pub fn capture(
     setup: &Setup,
     stop: &Arc<AtomicBool>,
     progress: &dyn Fn(&Progress),
+    live: Option<&RwLock<Capture>>,
 ) -> Result<(Capture, Progress), String> {
     let wide = setup.channels > 8;
     let command = start_command(setup.rate, wide)?;
@@ -327,7 +334,7 @@ pub fn capture(
     let packet = endpoint.max_packet_size().max(64);
     let size = ((setup.rate * unit / 100) as usize).div_ceil(packet).max(1) * packet;
     let size = size.min(1 << 20);
-    for _ in 0..32 {
+    for _ in 0..TRANSFERS {
         let mut buffer = Buffer::new(size);
         buffer.set_requested_len(size);
         endpoint.submit(buffer);
@@ -355,13 +362,23 @@ pub fn capture(
     let mut started: Option<Instant> = None;
     let mut told = Instant::now();
     let mut problem: Option<String> = None;
-    let wanted = setup.samples;
+    let mut waiting = Waiting::new(setup.trigger.clone(), setup.samples, setup.rate);
+    let state = |waiting: &Waiting| {
+        if waiting.triggered() {
+            "Capturing".to_string()
+        } else {
+            "Waiting for the trigger".to_string()
+        }
+    };
     let mut now = Progress {
-        state: "Capturing".into(),
+        state: state(&waiting),
         ..Progress::default()
     };
+    let mut whole = false;
+    // Every sample that came, those let go of before the trigger and past the end too.
+    let mut arrived = 0u64;
 
-    while !stop.load(Ordering::Relaxed) && (wanted == 0 || builder.len() < wanted) {
+    while !stop.load(Ordering::Relaxed) && !whole {
         let Some(done) = endpoint.wait_next_complete(TIMEOUT) else {
             problem = Some("the analyzer sent nothing for a second".into());
             break;
@@ -369,16 +386,14 @@ pub fn capture(
         match done.into_result() {
             Ok(mut buffer) => {
                 started.get_or_insert_with(Instant::now);
-                let room = if wanted == 0 {
-                    u64::MAX
-                } else {
-                    (wanted - builder.len()) * unit
-                };
+                arrived += buffer.len() as u64 / unit;
+                let room = waiting.room(&builder).saturating_mul(unit);
                 let take = (buffer.len() as u64).min(room) as usize;
                 builder.push_bytes(&buffer[..take - take % unit as usize], unit as usize);
                 buffer.clear();
                 buffer.set_requested_len(size);
                 endpoint.submit(buffer);
+                whole = waiting.after_samples(&mut builder);
             }
             Err(error) => {
                 problem = Some(format!("the USB transfer failed: {error}"));
@@ -387,8 +402,20 @@ pub fn capture(
         }
         if told.elapsed() >= Duration::from_millis(250) {
             told = Instant::now();
-            now.samples = builder.len();
+            // The copy shown while it runs first, so what the report says is there to draw: from the trigger
+            // on, as what comes before it is let go of while it waits.
+            if let Some(live) = live
+                && waiting.triggered()
+            {
+                builder.publish(&mut live.write().unwrap_or_else(PoisonError::into_inner));
+            }
+            now.samples = if waiting.triggered() {
+                builder.len() - builder.origin()
+            } else {
+                0
+            };
             now.seconds = started.map_or(0.0, |start| start.elapsed().as_secs_f64());
+            now.state = state(&waiting);
             progress(&now);
         }
     }
@@ -404,18 +431,27 @@ pub fn capture(
     }
 
     let seconds = started.map_or(0.0, |start| start.elapsed().as_secs_f64());
-    let samples = builder.len();
-    // What the board took in that time and never came: more than 1 % is lost, not timing.
+    // What the board took in that time and never came: more than 1 %, and more than the transfers still on their
+    // way when it ended, is lost, not timing.
+    let came = builder.len();
     let expected = (seconds * setup.rate as f64) as u64;
-    now.samples = samples;
-    now.seconds = seconds;
-    now.lost = if expected > samples + samples / 100 {
-        expected - samples
+    let on_the_way = TRANSFERS as u64 * size as u64 / unit;
+    now.lost = if expected > arrived + (arrived / 100).max(on_the_way) {
+        expected - arrived
     } else {
         0
     };
-    now.state = problem.clone().unwrap_or_else(|| "Done".into());
-    let capture = builder.finish(setup.rate, samples);
+    let samples = came - builder.origin();
+    now.samples = samples;
+    now.seconds = seconds;
+    now.state = problem.clone().unwrap_or_else(|| {
+        if waiting.triggered() {
+            "Done".into()
+        } else {
+            "Stopped before the trigger came: the last of what came is kept".into()
+        }
+    });
+    let capture = builder.finish(setup.rate, came);
     now.edges = capture
         .channels
         .iter()

@@ -1,9 +1,11 @@
-// SPI: a clock, data out and in, and a chip select. Built into sigNIMA, and
-// written as any decoder in the decoders folder is.
+// SPI: a clock, data out and in, and a chip select. Written as any decoder in
+// your decoders folder is.
 
 export default {
   id: "spi",
   name: "SPI",
+  version: "1.0.0",
+  signima: "0.0.1",
   description: "Serial Peripheral Interface: SCK, MOSI, MISO and CS",
   channels: [{ id: "sck", name: "SCK" }],
   optional: [

@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
+use signima_core::trigger::Trigger;
 use signima_core::{fx2, sigrok, sump};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -26,6 +27,9 @@ struct Report {
     /// Once it is done: the capture, kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     info: Option<CaptureInfo>,
+    /// While it runs: the capture as it grows, to draw it as it comes. A SUMP analyzer's comes all at the end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live: Option<CaptureInfo>,
     /// Why it failed, if it did.
     #[serde(skip_serializing_if = "Option::is_none")]
     problem: Option<String>,
@@ -155,13 +159,6 @@ pub fn analyzers_rates(kind: String) -> Vec<u64> {
     }
 }
 
-/// A SUMP trigger, as the window says it: a channel and the level that starts the capture.
-#[derive(Clone, Copy, serde::Deserialize)]
-pub struct TriggerArg {
-    channel: u8,
-    high: bool,
-}
-
 /// Starts a capture for a tab; its reports come as "capture-progress" events.
 #[tauri::command]
 #[allow(clippy::too_many_arguments, reason = "each is a key the window sends")]
@@ -174,7 +171,7 @@ pub fn capture_start(
     samples: u64,
     channels: usize,
     baud: Option<u32>,
-    trigger: Option<TriggerArg>,
+    trigger: Option<Trigger>,
     names: Option<Vec<String>>,
 ) -> Result<(), String> {
     let stop = Arc::new(AtomicBool::new(false));
@@ -186,7 +183,18 @@ pub fn capture_start(
         all.insert(tab, stop.clone());
     }
     let firmware = firmware_folder(&app);
+    // FX2 boards and sigrok-cli send their samples as they take them: the capture is kept from its start,
+    // growing, and drawn as it comes.
+    let live = (!device.starts_with("sump:")).then(|| {
+        let shown = match &names {
+            Some(names) if device.starts_with("sigrok:") => names.clone(),
+            _ => (0..channels).map(|index| format!("D{index}")).collect(),
+        };
+        app.state::<Captures>().live(rate, shown)
+    });
     std::thread::spawn(move || {
+        let live_info = live.as_ref().map(|(info, _)| info.clone());
+        let live_capture = live.as_ref().map(|(_, capture)| capture.as_ref());
         let tell = |progress: &fx2::Progress| {
             let _ = app.emit(
                 "capture-progress",
@@ -194,6 +202,7 @@ pub fn capture_start(
                     tab,
                     progress: progress.clone(),
                     info: None,
+                    live: live_info.clone(),
                     problem: None,
                     done: false,
                 },
@@ -210,9 +219,11 @@ pub fn capture_start(
                         rate,
                         samples,
                         channels: names.unwrap_or_default(),
+                        trigger: trigger.clone(),
                     },
                     &stop,
                     &tell,
+                    live_capture,
                 ),
                 None => Err("sigrok-cli is not installed, or not where sigNIMA looks".into()),
             },
@@ -224,10 +235,7 @@ pub fn capture_start(
                     let setup = sump::Setup {
                         rate,
                         samples,
-                        trigger: trigger.map(|trigger| sump::Trigger {
-                            channel: trigger.channel,
-                            high: trigger.high,
-                        }),
+                        trigger: trigger.clone(),
                     };
                     sump::capture(&mut port, &setup, &stop, &tell)
                 }),
@@ -238,25 +246,38 @@ pub fn capture_start(
                     samples,
                     channels,
                     firmware,
+                    trigger: trigger.clone(),
                 };
-                fx2::capture(&setup, &stop, &tell)
+                fx2::capture(&setup, &stop, &tell, live_capture)
             }
         };
+        let captures = app.state::<Captures>();
         let report = match result {
             Ok((capture, progress)) => Report {
                 tab,
                 progress,
-                info: Some(app.state::<Captures>().keep(capture)),
+                // The capture takes its live copy's place, under its id, so the tab goes on showing it.
+                info: Some(match &live_info {
+                    Some(info) => captures.replace(info.id(), capture),
+                    None => captures.keep(capture),
+                }),
+                live: None,
                 problem: None,
                 done: true,
             },
-            Err(problem) => Report {
-                tab,
-                progress: fx2::Progress::default(),
-                info: None,
-                problem: Some(problem),
-                done: true,
-            },
+            Err(problem) => {
+                if let Some(info) = &live_info {
+                    captures.forget(info.id());
+                }
+                Report {
+                    tab,
+                    progress: fx2::Progress::default(),
+                    info: None,
+                    live: None,
+                    problem: Some(problem),
+                    done: true,
+                }
+            }
         };
         app.state::<Running>()
             .0

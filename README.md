@@ -13,13 +13,13 @@ of terNIMA, netNIMA, bleNIMA and libNIMA: the same look, the same menus and tabs
 
 ## 🚧 Where it is
 
-sigNIMA is at Phase 6 of the [plan](docs/PLAN.md): it opens and saves capture files
+sigNIMA is at Phase 7 of the [plan](docs/PLAN.md): it opens and saves capture files
 (sigrok's `.sr`, VCD and CSV), shows them as waveforms with cursors and measurements,
 and decodes UART, SPI, I2C, Modbus RTU and any protocol in its decoders folder: a
 packet described in a few lines of YAML, or a decoder in JavaScript. See
 [docs/DECODERS.md](docs/DECODERS.md). It captures from FX2 logic analyzers, with sigrok's fx2lafw firmware, at up to 24 MHz,
 from SUMP analyzers over a serial port, and from every analyzer sigrok supports through
-`sigrok-cli`, when it is installed. What changed is in
+`sigrok-cli`, when it is installed, with triggers and runs again and again. What changed is in
 [CHANGELOG.md](CHANGELOG.md).
 
 ---

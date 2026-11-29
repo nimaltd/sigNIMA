@@ -161,8 +161,8 @@ export default {
   and every channel's level. This is how sigrok's decoders are written, so one can be
   ported by hand line by line
 - A decoder on top of another takes its values, `on: "uart"`, as Layer 1 does
-- The built-in decoders (UART, SPI, I2C, CAN, 1-Wire and the rest) are written in this
-  same API. Users read them, copy one and change it, and the API is proven by them
+- The protocols sigNIMA comes with (UART, SPI, I2C, CAN, 1-Wire and the rest) are written
+  in this same API. Users read them, copy one and change it, and the API is proven by them
 - Decoders run in Web Workers, away from the window, on the channels' edges, not on
   every sample: tens of millions of edges a second
 - A decoder can only read samples and show what it found. It cannot reach files, the
@@ -179,8 +179,25 @@ in Later.
   decoders folder
 - A file dropped there shows up at once, with no restart. A file with a mistake is
   listed with its line and what is wrong
-- One with the same `id` as a built-in decoder takes its place, and the list says so
+- One with the same `id` as an installed protocol takes its place, and the list says so
 - Decode > New decoder writes a starting file, YAML or JavaScript, into the folder
+
+### The protocols, in sigNIMA-addon
+
+The protocols sigNIMA comes with are not built into it: they are in a repository of
+their own, [sigNIMA-addon](https://github.com/nimaltd/sigNIMA-addon), decided in
+November 2026, so a new protocol or a fix reaches everyone with no new sigNIMA.
+
+- Each protocol is a folder there with one file, which says its own `version` and the
+  lowest `signima` it works with. CI checks them all and that `index.json`, which lists
+  each with its SHA-256, is as they say
+- The installer holds a copy (`addons/` here, refreshed with `npm run addons`), which
+  sigNIMA installs on its first start into `Documents/sigNIMA/addons`, so it decodes
+  with no network
+- Decode > Protocols installs, updates and takes them out from sigNIMA-addon's main
+  branch, with Update all; the status bar says when there are updates. One that needs
+  a newer sigNIMA is not installed, and the one there stays
+- The user's own decoders folder comes first, and an update never touches it
 
 ---
 
@@ -335,8 +352,8 @@ YAML, saved while the app ran, read the test capture's UART as lines of text.
 
 - [x] Find FX2 boards, load fx2lafw into them, find them again
 - [x] 8 and 16 channels, 20 kHz to 24 MHz, captures of a set length or until stopped,
-  turned into edges as they come; kept in memory for now, on disk with Phase 7's long
-  captures. 16 channels not tried: no such board here
+  turned into edges as they come; kept in memory, on disk once a capture is too big
+  for it. 16 channels not tried: no such board here
 - [x] Lost samples said, from the samples that came against the time that passed;
   WinUSB explained on Windows, and udev on Linux
 - [x] Tested on the FX2 board here, a Saleae Logic clone (0925:3881), against a
@@ -382,9 +399,24 @@ stopped, stopped after a second with what came kept.
 
 ### Phase 7: triggers and long captures
 
-- [ ] Edge and pattern triggers in the device where it has them, in software where not
-- [ ] Run again and again, keeping each run
-- [ ] Find a decoded value, and trigger on it in software
+- [x] Edge and pattern triggers in the device where it has them, in software where not.
+  Each channel rises, falls, either, is high or is low, all at once: a pattern, with an
+  edge to say the very sample. A SUMP analyzer takes the levels in its own trigger
+  stage; for FX2 boards and sigrok-cli the trigger is found in the samples as they come.
+  It is armed once a tenth of the capture has come, which is kept from before it, and
+  what came before that is let go of while it waits
+- [x] Run again and again, keeping each run: the last 20, picked from a list, the newest
+  shown as it comes
+- [x] Find a decoded value, and trigger on it in software: Find in the decoders' row
+  shows each decoded value with the text, one after another; running again stops at
+  the first run whose decoders find a text, and shows it
+- Captures stay in memory, as edges: the store on disk waits for one too big for it
+
+Done when a trigger catches the moment it is set for, and running again stops on a
+decoded value. Done: on the FX2 board here, a trigger on D0's fall at 24 MHz put the
+UART's start bit at sample 24,000 of 240,000, as through sigrok-cli's demo device a
+rise at 10,000 of 100,000; running again stopped at the run whose UART decoder found
+a 7, the second.
 
 ### Phase 8: more decoders
 

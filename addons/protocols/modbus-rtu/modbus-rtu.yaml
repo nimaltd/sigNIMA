@@ -1,9 +1,11 @@
-# Modbus RTU, built into sigNIMA, and written as any packet description in the
-# decoders folder is: put it on a UART decoder. A frame ends after 3.5
-# characters of silence; its last two bytes are a CRC-16 in Modbus's order.
+# Modbus RTU, written as any packet description in your decoders folder is:
+# put it on a UART decoder. A frame ends after 3.5 characters of silence; its
+# last two bytes are a CRC-16 in Modbus's order.
 
 id: modbus-rtu
 name: Modbus RTU
+version: 1.0.0
+signima: 0.0.1
 description: Modbus RTU frames on a UART, split by 3.5 characters of silence
 on: uart
 gap: 3.5 chars

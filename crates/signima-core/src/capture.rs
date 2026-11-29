@@ -51,6 +51,8 @@ pub struct EdgeBuilder {
     channels: Vec<Channel>,
     previous: u64,
     next: u64,
+    /// The first sample kept: what came before it was let go, as before a trigger. The capture counts from it.
+    origin: u64,
 }
 
 impl EdgeBuilder {
@@ -65,7 +67,48 @@ impl EdgeBuilder {
                 .collect(),
             previous: 0,
             next: 0,
+            origin: 0,
         }
+    }
+
+    /// The channels so far, their edges counted from the capture's first sample, not from `origin`.
+    pub fn channels(&self) -> &[Channel] {
+        &self.channels
+    }
+
+    /// The first sample kept.
+    pub fn origin(&self) -> u64 {
+        self.origin
+    }
+
+    /// Leaves out what came from sample `end` on: the capture ends there, as when more came at once than it takes.
+    pub fn truncate(&mut self, end: u64) {
+        if end >= self.next {
+            return;
+        }
+        let last = end.saturating_sub(1);
+        let mut previous = 0u64;
+        for (bit, channel) in self.channels.iter_mut().enumerate() {
+            let kept = channel.edges.partition_point(|&edge| edge < end);
+            channel.edges.truncate(kept);
+            previous |= u64::from(channel.level_at(last)) << bit;
+        }
+        self.previous = previous;
+        self.next = end;
+    }
+
+    /// Lets go of what came before `sample`: the capture starts there, at the levels it had then.
+    pub fn forget_before(&mut self, sample: u64) {
+        if sample <= self.origin {
+            return;
+        }
+        for channel in &mut self.channels {
+            // An edge at the new start is no edge: the start's level says it.
+            let gone = channel.edges.partition_point(|&edge| edge <= sample);
+            channel.initial ^= gone % 2 == 1;
+            channel.edges.drain(..gone);
+        }
+        self.origin = sample;
     }
 
     /// The channels' bits, as a mask of the bits that are channels.
@@ -144,6 +187,34 @@ impl EdgeBuilder {
         }
     }
 
+    /// Brings `live`, a copy shown while the capture runs, up to what has been
+    /// added: the edges since it was last brought up, and the samples, counted
+    /// from `origin`, which must not move once it is shown.
+    pub fn publish(&self, live: &mut Capture) {
+        if live.channels.len() != self.channels.len() {
+            live.channels = self
+                .channels
+                .iter()
+                .map(|channel| Channel {
+                    name: channel.name.clone(),
+                    ..Channel::default()
+                })
+                .collect();
+        }
+        let origin = self.origin;
+        for (shown, kept) in live.channels.iter_mut().zip(&self.channels) {
+            shown.initial = kept.initial;
+            if kept.edges.len() > shown.edges.len() {
+                shown.edges.extend(
+                    kept.edges[shown.edges.len()..]
+                        .iter()
+                        .map(|&edge| edge - origin),
+                );
+            }
+        }
+        live.samples = self.next - origin;
+    }
+
     /// How many samples have been added.
     pub fn len(&self) -> u64 {
         self.next
@@ -154,10 +225,18 @@ impl EdgeBuilder {
     }
 
     /// The capture, `samples` long: the samples added, or more for a file of changes.
-    pub fn finish(self, sample_rate: u64, samples: u64) -> Capture {
+    pub fn finish(mut self, sample_rate: u64, samples: u64) -> Capture {
+        let origin = self.origin;
+        if origin > 0 {
+            for channel in &mut self.channels {
+                for edge in &mut channel.edges {
+                    *edge -= origin;
+                }
+            }
+        }
         Capture {
             sample_rate,
-            samples: samples.max(self.next),
+            samples: samples.max(self.next) - origin,
             channels: self.channels,
         }
     }
@@ -357,6 +436,23 @@ mod tests {
         assert_eq!((measure.high_width, measure.low_width), (Some(3), Some(7)));
         // Before the first edge there is no pulse to measure.
         assert_eq!(channel.measure(5), None);
+    }
+
+    #[test]
+    fn a_live_copy_gets_what_came_since_it_was_last_brought_up() {
+        let mut builder = EdgeBuilder::new(vec!["A".into(), "B".into()]);
+        let mut live = Capture::default();
+        builder.push_bytes(&[0, 1, 1, 3], 1);
+        builder.publish(&mut live);
+        assert_eq!(live.samples, 4);
+        assert_eq!(live.channels[0].edges, [1]);
+        assert_eq!(live.channels[1].edges, [3]);
+        builder.push_bytes(&[2, 0], 1);
+        builder.publish(&mut live);
+        assert_eq!(live.samples, 6);
+        assert_eq!(live.channels[0].edges, [1, 4]);
+        assert_eq!(live.channels[1].edges, [3, 5]);
+        assert_eq!(live.channels, builder.finish(1, 0).channels);
     }
 
     #[test]

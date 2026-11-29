@@ -45,6 +45,10 @@ export class CaptureState {
   to = $state(1);
   cursorA: number | null = $state(null);
   cursorB: number | null = $state(null);
+  /** Whether an analyzer is still taking it: it grows, and is decoded once it is done. */
+  live = $state(false);
+  /** Which run of its tab it is, counted from 1; 0 for a file. */
+  run = 0;
 
   constructor(path: string) {
     this.path = path;
@@ -72,6 +76,29 @@ export class CaptureState {
     }
   }
 
+  /** Whether the view shows the whole capture: it goes on doing so as the capture grows. */
+  private showsAll(): boolean {
+    return this.from <= 0 && this.to >= this.total - 1e-6;
+  }
+
+  /** A live capture grew to `samples`: the view goes on showing all of it, if it did. */
+  grow(samples: number): void {
+    if (!this.info || samples <= this.info.samples) return;
+    const all = this.showsAll();
+    this.info = { ...this.info, samples };
+    if (all) this.fit();
+  }
+
+  /** A live capture is done: it is what `info` says now, kept where the view was. */
+  finish(info: CaptureInfo): void {
+    const all = this.showsAll();
+    this.info = info;
+    this.live = false;
+    this.edgeCache.clear();
+    if (all) this.fit();
+    else this.setRange(this.from, this.to);
+  }
+
   /** All the samples there are, or MIN_SPAN for a capture shorter than that. */
   get total(): number {
     return Math.max(this.info?.samples ?? 0, MIN_SPAN);
@@ -92,6 +119,19 @@ export class CaptureState {
     const wanted = Math.min(this.total, Math.max(MIN_SPAN, span * factor));
     const from = at - (at - this.from) * (wanted / span);
     this.setRange(from, from + wanted);
+  }
+
+  /**
+   * Shows the samples from `start` to `end` in the middle, closer when they are too small to see, cursor A at the
+   * start. `close` comes close enough to read them, as for what was looked for.
+   */
+  showSpan(start: number, end: number, close = false): void {
+    const span = this.to - this.from;
+    const length = Math.max(end - start, 1);
+    const wanted = Math.max(close ? Math.min(span, length * 24) : span > length * 400 ? length * 40 : span, MIN_SPAN);
+    const middle = (start + end) / 2;
+    this.setRange(middle - wanted / 2, middle + wanted / 2);
+    this.cursorA = start;
   }
 
   /** Moves the view by a number of samples. */

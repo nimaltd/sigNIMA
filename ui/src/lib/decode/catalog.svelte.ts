@@ -1,28 +1,19 @@
-// Every decoder there is: the built-in ones, and those in the decoders folder,
-// read again whenever the folder changes. A file in the folder with the same
-// id as a built-in decoder takes its place.
+// Every decoder there is: the protocols installed from sigNIMA-addon, and
+// those in the user's decoders folder, read again whenever the folder changes,
+// or a protocol is installed or taken out. A file in the folder with the same
+// id as an installed protocol takes its place.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import i2c from "../../decoders/i2c.js?raw";
-import modbus from "../../decoders/modbus-rtu.yaml?raw";
-import spi from "../../decoders/spi.js?raw";
-import uart from "../../decoders/uart.js?raw";
 import type { DecoderInfo, Inspected } from "./messages";
-
-const BUILT_IN = [
-  { file: "uart.js", code: uart },
-  { file: "spi.js", code: spi },
-  { file: "i2c.js", code: i2c },
-  { file: "modbus-rtu.yaml", code: modbus },
-];
 
 export type DecoderMeta = DecoderInfo & {
   /** Its file's name. */
   file: string;
-  builtIn: boolean;
+  /** Whether it is a protocol installed from sigNIMA-addon, not a file of the user's own. */
+  addon: boolean;
   code: string;
-  /** For a built-in decoder a file of the folder took the place of. */
+  /** For an installed protocol a file of the user's folder took the place of. */
   replaced?: boolean;
 };
 
@@ -80,15 +71,17 @@ class Catalog {
 
   async refresh(): Promise<void> {
     let folderFiles: FolderFile[] = [];
+    let addonFiles: FolderFile[] = [];
     try {
+      addonFiles = await invoke<FolderFile[]>("addons_files");
       this.folder = await invoke<string>("decoders_folder");
       folderFiles = await invoke<FolderFile[]>("decoders_list");
     } catch (error) {
       this.broken = [{ file: this.folder || "decoders folder", problem: String(error) }];
     }
     const all = [
-      ...BUILT_IN.map((entry) => ({ ...entry, builtIn: true })),
-      ...folderFiles.map((entry) => ({ file: entry.file, code: entry.text, builtIn: false })),
+      ...addonFiles.map((entry) => ({ file: entry.file, code: entry.text, addon: true })),
+      ...folderFiles.map((entry) => ({ file: entry.file, code: entry.text, addon: false })),
     ];
     const inspected = await inspect(all.map((entry, index) => ({ key: String(index), code: entry.code, file: entry.file })));
     const decoders: DecoderMeta[] = [];
@@ -99,11 +92,11 @@ class Catalog {
         broken.push({ file: entry.file, problem: result.problem ?? "it is not a decoder" });
         return;
       }
-      const meta: DecoderMeta = { ...result.meta, file: entry.file, builtIn: entry.builtIn, code: entry.code };
+      const meta: DecoderMeta = { ...result.meta, file: entry.file, addon: entry.addon, code: entry.code };
       const taken = decoders.findIndex((decoder) => decoder.id === meta.id);
       if (taken < 0) {
         decoders.push(meta);
-      } else if (decoders[taken].builtIn && !meta.builtIn) {
+      } else if (decoders[taken].addon && !meta.addon) {
         decoders[taken] = { ...meta, replaced: true };
       } else {
         broken.push({ file: entry.file, problem: `its id, ${meta.id}, is ${decoders[taken].file}'s already` });

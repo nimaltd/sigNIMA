@@ -1,14 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { BAUDS, type Found, LENGTHS, SUMP_LENGTHS, analyzers, ratesOf, scanAnalyzers, triggerOf } from "./analyzers.svelte";
+  import { BAUDS, type Found, LENGTHS, SUMP_LENGTHS, analyzers, ratesOf, scanAnalyzers } from "./analyzers.svelte";
   import WaveformView from "./WaveformView.svelte";
-  import { type Tab, changed } from "./tabs.svelte";
+  import { MOST_RUNS, type Tab, changed } from "./tabs.svelte";
+  import { MARKS, WORDS, conditionsOf, levelsOnly, nextWhen, summaryOf, withChannel } from "./trigger";
   import { formatCount, formatFrequency, formatTime } from "./waveform";
 
   // A capture tab: which analyzer, how fast, how long, Run and Stop, and how it
   // goes; once a run is done, its waveforms and decoders, as a file's are. A SUMP
-  // analyzer also takes a baud rate and a trigger, and its length is in samples,
-  // as many as its memory holds. A device sigrok-cli found has rates of its own.
+  // analyzer also takes a baud rate, and its length is in samples, as many as its
+  // memory holds. A device sigrok-cli found has rates of its own. A trigger, each
+  // channel's edge or level, starts the capture; Run again keeps the last runs.
   let {
     tab,
     active,
@@ -28,7 +30,17 @@
   const rate = $derived(tab.sampleRate || defaultRate(kind, rates));
   /** The length chosen, in seconds; 0 runs until stopped. */
   const seconds = $derived(tab.samples === 0 ? 0 : tab.samples / rate);
-  const trigger = $derived(triggerOf(tab.trigger));
+  /** The trigger's channels: as many as the analyzer has, named as it names them. */
+  const triggerChannels = $derived(
+    kind === "sump" ? 32 : kind === "sigrok" ? (found?.channels?.length ?? 8) : found?.wide ? 16 : 8,
+  );
+  const conditions = $derived(new Map(conditionsOf(tab.trigger).map((condition) => [condition.channel, condition.when])));
+  /** A SUMP analyzer triggers on levels alone. */
+  const levels = $derived(kind === "sump");
+
+  function channelName(channel: number): string {
+    return kind === "sigrok" ? (found?.channels?.[channel] ?? `D${channel}`) : `D${channel}`;
+  }
 
   onMount(() => {
     if (!analyzers.scanned) void scanAnalyzers().then(pickFirst);
@@ -96,8 +108,9 @@
     changed();
   }
 
-  function setTrigger(channel: string, high: boolean) {
-    tab.trigger = channel === "" ? "" : `D${channel} ${high ? "high" : "low"}`;
+  /** A click on a channel's trigger button: what it waits for goes round. */
+  function stepTrigger(channel: number) {
+    tab.trigger = withChannel(tab.trigger, channel, nextWhen(conditions.get(channel), levels));
     changed();
   }
 
@@ -159,31 +172,6 @@
           {/each}
         </select>
       </label>
-      <label title="The capture starts when this channel is at this level; a tenth of it comes from before">
-        Trigger
-        <select
-          class="field"
-          value={trigger ? String(trigger.channel) : ""}
-          disabled={tab.run.running}
-          onchange={(event) => setTrigger(event.currentTarget.value, trigger?.high ?? true)}
-        >
-          <option value="">None</option>
-          {#each Array.from({ length: 32 }, (_, index) => index) as channel (channel)}
-            <option value={String(channel)}>D{channel}</option>
-          {/each}
-        </select>
-        {#if trigger}
-          <select
-            class="field"
-            value={trigger.high ? "high" : "low"}
-            disabled={tab.run.running}
-            onchange={(event) => setTrigger(String(trigger.channel), event.currentTarget.value === "high")}
-          >
-            <option value="high">high</option>
-            <option value="low">low</option>
-          </select>
-        {/if}
-      </label>
     {:else}
       <label>
         Length
@@ -194,7 +182,40 @@
         </select>
       </label>
     {/if}
-    {#if tab.run.running}
+    <button
+      class="btn small"
+      class:on={tab.showTrigger || conditions.size > 0}
+      aria-pressed={tab.showTrigger}
+      title="When the capture starts: each channel's edge or level, all at once"
+      onclick={() => (tab.showTrigger = !tab.showTrigger)}
+    >
+      Trigger{conditions.size > 0 ? `: ${summaryOf(tab.trigger, channelName)}` : ""}
+    </button>
+    <label class="check" title="Run again and again, keeping the last {MOST_RUNS} runs, until stopped">
+      <input
+        type="checkbox"
+        checked={tab.again}
+        onchange={(event) => {
+          tab.again = event.currentTarget.checked;
+          changed();
+        }}
+      />
+      Again
+    </label>
+    {#if tab.again}
+      <input
+        class="field stop-on"
+        placeholder="Stop on decoded text"
+        title="Running again stops at the first run whose decoders find this text, and shows it"
+        spellcheck="false"
+        value={tab.stopOn}
+        oninput={(event) => {
+          tab.stopOn = event.currentTarget.value;
+          changed();
+        }}
+      />
+    {/if}
+    {#if tab.run.running || tab.run.between}
       <button class="btn primary" title="Stop, keeping what came (Shift+F5)" onclick={() => tab.stopCapture()}>Stop</button>
     {:else}
       <button
@@ -206,9 +227,23 @@
         Run
       </button>
     {/if}
-    <span class="status" class:bad={tab.run.problem || (progress?.lost ?? 0) > 0}>
+    {#if tab.runs.length > 1}
+      <select
+        class="field"
+        title="The runs kept, the newest last"
+        value={tab.capture ? tab.runs.indexOf(tab.capture) : -1}
+        onchange={(event) => tab.showRun(Number(event.currentTarget.value))}
+      >
+        {#each tab.runs as run, index (run)}
+          <option value={index}>Run {run.run}</option>
+        {/each}
+      </select>
+    {/if}
+    <span class="status" class:bad={tab.run.problem || (progress?.lost ?? 0) > 0} class:found={tab.run.note.startsWith("Found")}>
       {#if tab.run.problem}
         {tab.run.problem}
+      {:else if tab.run.note}
+        {tab.run.note}
       {:else if progress}
         {progress.state}{progress.samples > 0 ? `: ${formatCount(progress.samples)} samples in ${formatTime(progress.seconds)}` : ""}
         {#if progress.lost > 0}· {formatCount(progress.lost)} samples lost: USB could not keep up at this rate{/if}
@@ -220,6 +255,43 @@
       {/if}
     </span>
   </div>
+
+  {#if tab.showTrigger}
+    <div class="trigger">
+      <span class="dim">
+        {levels ? "Starts when every channel set here has its level: a SUMP analyzer triggers on levels." : "Starts when every channel set here does so at once."}
+        A tenth of the capture comes from before it.
+      </span>
+      <span class="channels">
+        {#each Array.from({ length: triggerChannels }, (_, index) => index) as channel (channel)}
+          {@const when = conditions.get(channel)}
+          <button
+            class="channel"
+            class:set={when !== undefined}
+            disabled={tab.run.running}
+            title={when ? `${channelName(channel)} ${WORDS[when]}` : `${channelName(channel)}: any`}
+            onclick={() => stepTrigger(channel)}
+          >
+            <span class="name">{channelName(channel)}</span>
+            <span class="mark">{when ? MARKS[when] : "·"}</span>
+          </button>
+        {/each}
+      </span>
+      {#if levels && !levelsOnly(tab.trigger)}
+        <span class="bad">A SUMP analyzer triggers on levels, high or low: take the edges out.</span>
+      {/if}
+      <button
+        class="btn small"
+        disabled={tab.run.running || conditions.size === 0}
+        onclick={() => {
+          tab.trigger = "";
+          changed();
+        }}
+      >
+        None
+      </button>
+    </div>
+  {/if}
 
   {#if tab.capture}
     <div class="waves">
@@ -285,8 +357,74 @@
     color: var(--muted);
   }
 
-  .status.bad {
+  .status.bad,
+  .bad {
     color: var(--bad);
+  }
+
+  .status.found {
+    color: var(--accent);
+  }
+
+  .btn.on {
+    border-color: var(--accent);
+  }
+
+  .check {
+    gap: 4px;
+    color: var(--text);
+  }
+
+  .stop-on {
+    width: 18ch;
+  }
+
+  .trigger {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 6px 12px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .channels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .channel {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 52px;
+    height: 24px;
+    padding: 0 6px;
+    font: inherit;
+    font-family: var(--font-mono);
+    color: var(--muted);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .channel.set {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+
+  .channel .mark {
+    margin-left: auto;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .channel:disabled {
+    cursor: default;
+    opacity: 0.6;
   }
 
   .waves {

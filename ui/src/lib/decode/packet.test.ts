@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import i2c from "../../decoders/i2c.js";
+import i2c from "../../../../addons/protocols/i2c/i2c.js";
 import { type Decoder, type Output, type Signal, run } from "./engine.ts";
 import { crc, describe, packetDecoder } from "./packet.ts";
 
-const modbusText = readFileSync(new URL("../../decoders/modbus-rtu.yaml", import.meta.url), "utf8");
+const modbusText = readFileSync(new URL("../../../../addons/protocols/modbus-rtu/modbus-rtu.yaml", import.meta.url), "utf8");
 
 /** Bytes as a UART decoder hands them on: 10 samples a byte, a gap of `pause` samples after the ones marked. */
 function uartBytes(frames: number[][], pause = 100): Output[] {

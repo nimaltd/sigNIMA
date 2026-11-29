@@ -84,6 +84,12 @@ can be tested without starting the app.
 
 3. Add a line about your change under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
 
+The protocols, UART, SPI, I2C and the rest, are not here: they are in
+[sigNIMA-addon](https://github.com/nimaltd/sigNIMA-addon), where a change to one goes
+out to every sigNIMA with no release. `addons/` here is the copy the installer holds,
+for the first start: before a release, `npm run addons` brings it up to date, from
+`../sigNIMA-addon` when that is beside this repository, or else from GitHub.
+
 ## What CI checks
 
 Every pull request runs on Windows, macOS and Linux, and all three must be green:

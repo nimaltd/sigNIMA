@@ -1,11 +1,11 @@
-// Run with npm test: Node runs TypeScript as it is, and the built-in decoders
-// as they are, so they are tested as a user's decoder would run.
+// Run with npm test: Node runs TypeScript as it is, and the protocols the
+// installer holds as they are, so they are tested as a user's decoder would run.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import i2c from "../../decoders/i2c.js";
-import spi from "../../decoders/spi.js";
-import uart from "../../decoders/uart.js";
+import i2c from "../../../../addons/protocols/i2c/i2c.js";
+import spi from "../../../../addons/protocols/spi/spi.js";
+import uart from "../../../../addons/protocols/uart/uart.js";
 import template from "../../../../src-tauri/src/decoder_template.js";
 import { type Decoder, type Signal, problemOf, run } from "./engine.ts";
 

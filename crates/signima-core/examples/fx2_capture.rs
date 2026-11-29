@@ -31,14 +31,20 @@ fn main() {
         samples: (seconds * rate as f64) as u64,
         channels: if first.wide { 16 } else { 8 },
         firmware: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../firmware/fx2lafw"),
+        trigger: None,
     };
     let stop = Arc::new(AtomicBool::new(false));
-    let result = fx2::capture(&setup, &stop, &|progress| {
-        println!(
-            "  {} {} samples in {:.2} s",
-            progress.state, progress.samples, progress.seconds
-        );
-    });
+    let result = fx2::capture(
+        &setup,
+        &stop,
+        &|progress| {
+            println!(
+                "  {} {} samples in {:.2} s",
+                progress.state, progress.samples, progress.seconds
+            );
+        },
+        None,
+    );
     match result {
         Ok((capture, done)) => {
             println!(

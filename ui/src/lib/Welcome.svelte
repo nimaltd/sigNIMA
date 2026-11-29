@@ -87,7 +87,7 @@
     <span class="label">Files</span>
     <span>sigrok's .sr, VCD, CSV and Saleae's binary export</span>
     <span class="label">Decoders</span>
-    <span>built in, and any you write, in YAML or JavaScript, in a folder of your own</span>
+    <span>from sigNIMA-addon, updated in Decode &gt; Protocols, and any you write, in YAML or JavaScript, in a folder of your own</span>
   </div>
 
   <div class="lines">

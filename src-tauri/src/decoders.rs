@@ -26,22 +26,21 @@ pub struct DecodersFolder {
     _watcher: Mutex<Option<RecommendedWatcher>>,
 }
 
+/// A folder of sigNIMA's in the user's Documents, outside the app: installing, updating or taking the app out
+/// never touches it. Documents itself, or ~/Documents where the OS names none, as on some Linux setups.
+pub fn documents_folder(app: &AppHandle, name: &str) -> PathBuf {
+    app.path()
+        .document_dir()
+        .or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))
+        .map(|documents| documents.join("sigNIMA").join(name))
+        .or_else(|_| app.path().app_config_dir().map(|config| config.join(name)))
+        .unwrap_or_else(|_| PathBuf::from(name))
+}
+
 impl DecodersFolder {
     /// Makes the folder when it is missing, and watches it: every change tells the UI, which reads it again.
     pub fn new(app: &AppHandle) -> Self {
-        // In the user's Documents, outside the app: installing, updating or taking the app out never
-        // touches it. Documents itself, or ~/Documents where the OS names none, as on some Linux setups.
-        let path = app
-            .path()
-            .document_dir()
-            .or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))
-            .map(|documents| documents.join("sigNIMA").join("decoders"))
-            .or_else(|_| {
-                app.path()
-                    .app_config_dir()
-                    .map(|config| config.join("decoders"))
-            })
-            .unwrap_or_else(|_| PathBuf::from("decoders"));
+        let path = documents_folder(app, "decoders");
         let _ = fs::create_dir_all(&path);
         let handle = app.clone();
         let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -69,6 +68,16 @@ pub struct DecoderFile {
     file: String,
     path: String,
     text: String,
+}
+
+impl DecoderFile {
+    pub fn new(file: String, path: &std::path::Path, text: String) -> Self {
+        Self {
+            file,
+            path: path.to_string_lossy().into_owned(),
+            text,
+        }
+    }
 }
 
 #[tauri::command]

@@ -18,6 +18,7 @@ use serde::Serialize;
 
 use crate::capture::{Capture, EdgeBuilder};
 use crate::fx2::Progress;
+use crate::trigger::{Trigger, When};
 
 const RESET: u8 = 0x00;
 const RUN: u8 = 0x01;
@@ -93,18 +94,12 @@ impl Info {
     }
 }
 
-/// A trigger: the capture starts when a channel has a level.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Trigger {
-    pub channel: u8,
-    pub high: bool,
-}
-
 /// What a capture is to do.
 #[derive(Clone, Debug)]
 pub struct Setup {
     pub rate: u64,
     pub samples: u64,
+    /// Levels only: a SUMP analyzer's trigger stage matches a pattern of levels, not edges.
     pub trigger: Option<Trigger>,
 }
 
@@ -124,7 +119,11 @@ pub fn commands(setup: &Setup, groups: usize) -> Result<Vec<u8>, String> {
     let divider = (CLOCK / setup.rate - 1) as u32;
     // Counts are in fours of samples, less one; with a trigger, a tenth of the capture comes before it.
     let samples = setup.samples.clamp(4, MOST_SAMPLES) / 4 * 4;
-    let after = if setup.trigger.is_some() {
+    let triggered = setup
+        .trigger
+        .as_ref()
+        .is_some_and(|trigger| !trigger.is_empty());
+    let after = if triggered {
         (samples * 9 / 10).max(4) / 4 * 4
     } else {
         samples
@@ -132,13 +131,21 @@ pub fn commands(setup: &Setup, groups: usize) -> Result<Vec<u8>, String> {
     let counts = ((after / 4 - 1) << 16 | (samples / 4 - 1)) as u32;
     // Groups not used are turned off: bits 2 to 5.
     let off = (!((1u32 << groups) - 1) & 0xf) << 2;
-    let (mask, values) = match setup.trigger {
-        Some(trigger) => (
-            1u32 << trigger.channel,
-            u32::from(trigger.high) << trigger.channel,
-        ),
-        None => (0, 0),
-    };
+    let (mut mask, mut values) = (0u32, 0u32);
+    for condition in setup.trigger.iter().flat_map(|trigger| &trigger.conditions) {
+        let bit = u32::try_from(condition.channel)
+            .ok()
+            .and_then(|channel| 1u32.checked_shl(channel))
+            .ok_or_else(|| format!("a SUMP analyzer has no channel D{}", condition.channel))?;
+        match condition.when {
+            When::High => values |= bit,
+            When::Low => {}
+            _ => {
+                return Err("a SUMP analyzer triggers on levels, high or low, not on edges".into());
+            }
+        }
+        mask |= bit;
+    }
     let mut out = Vec::new();
     out.extend_from_slice(&long(SET_DIVIDER, divider));
     out.extend_from_slice(&long(SET_COUNTS, counts));
@@ -275,7 +282,11 @@ pub fn capture<P: Read + Write>(
 
     let wanted = samples as usize * groups;
     let mut now = Progress {
-        state: if setup.trigger.is_some() {
+        state: if setup
+            .trigger
+            .as_ref()
+            .is_some_and(|trigger| !trigger.is_empty())
+        {
             format!("{}: waiting for the trigger", info.name)
         } else {
             format!("{}: capturing", info.name)
@@ -430,6 +441,7 @@ impl Write for FakeAnalyzer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trigger::Condition;
 
     fn fake() -> FakeAnalyzer {
         FakeAnalyzer::new(Info {
@@ -497,15 +509,35 @@ mod tests {
                 rate: 1_000_000,
                 samples: 1000,
                 trigger: Some(Trigger {
-                    channel: 3,
-                    high: true,
+                    conditions: vec![
+                        Condition {
+                            channel: 3,
+                            when: When::High,
+                        },
+                        Condition {
+                            channel: 5,
+                            when: When::Low,
+                        },
+                    ],
                 }),
             },
             1,
         )
         .unwrap();
-        assert_eq!(&triggered[15..20], &[0xc0, 0x08, 0, 0, 0]);
+        // A pattern: D3 high and D5 low.
+        assert_eq!(&triggered[15..20], &[0xc0, 0x28, 0, 0, 0]);
         assert_eq!(&triggered[20..25], &[0xc1, 0x08, 0, 0, 0]);
+        let edge = Setup {
+            rate: 1_000_000,
+            samples: 1000,
+            trigger: Some(Trigger {
+                conditions: vec![Condition {
+                    channel: 0,
+                    when: When::Rise,
+                }],
+            }),
+        };
+        assert!(commands(&edge, 1).unwrap_err().contains("levels"));
         assert!(
             commands(
                 &Setup {

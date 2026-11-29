@@ -1,11 +1,15 @@
 // The open tabs, which one is in front, and saving them to workspace.toml.
 
 import { invoke } from "@tauri-apps/api/core";
-import { AnalyzerRun, type Found, forgetReports, onReport, triggerOf } from "./analyzers.svelte";
+import { AnalyzerRun, type Found, forgetReports, onReport } from "./analyzers.svelte";
 import { CaptureState } from "./capture.svelte";
 import { type DecoderUse, Decoding } from "./decode/decoding.svelte";
 import { CAPTURE_NAME, type TabKind } from "./new-tab";
 import { settings } from "./settings.svelte";
+import { triggerOf } from "./trigger";
+
+/** The runs a capture tab keeps: the oldest goes as the next comes. */
+export const MOST_RUNS = 20;
 
 /** One tab, as it is saved: the same fields as `TabSetup` in workspace.rs. */
 export type TabSetup = {
@@ -18,6 +22,8 @@ export type TabSetup = {
   channels?: number[];
   baud?: number;
   trigger?: string;
+  again?: boolean;
+  stop_on?: string;
   decoders?: DecoderUse[];
 };
 
@@ -46,10 +52,24 @@ export class Tab {
   channels: number[] = $state([]);
   /** A SUMP analyzer's baud rate; 0 for 115200. */
   baud = $state(0);
-  /** A SUMP trigger, "D3 high"; empty for none. */
+  /** The trigger, "D0 rise, D3 high": each channel's edge or level, all at once; empty for none. */
   trigger = $state("");
-  /** The capture a file tab opened, or a capture tab's last run. */
+  /** Whether the trigger's channels are shown, to set them. */
+  showTrigger = $state(false);
+  /** Whether a run is followed by another, until stopped. */
+  again = $state(false);
+  /** While running again: decoded text that stops the runs where it is found; empty for none. */
+  stopOn = $state("");
+  /** The capture a file tab opened, or the run of a capture tab shown. */
   capture: CaptureState | null = $state(null);
+  /** A capture tab's runs, oldest first, as many as MOST_RUNS. */
+  runs: CaptureState[] = $state([]);
+  /** Runs taken since the tab was opened, to number them. */
+  private taken = 0;
+  /** Stop was asked for: no run follows the one going. */
+  private stopping = false;
+  /** The analyzer as it was found for the last run, for the runs after it. */
+  private found: Found | undefined;
   /** A capture tab's run on its analyzer. */
   readonly run = new AnalyzerRun();
   /** The decoders on the tab, and what they found. */
@@ -67,6 +87,8 @@ export class Tab {
     this.channels = [...(setup.channels ?? [])];
     this.baud = setup.baud ?? 0;
     this.trigger = setup.trigger ?? "";
+    this.again = setup.again ?? false;
+    this.stopOn = setup.stop_on ?? "";
     this.decoding = new Decoding(setup.decoders ?? []);
     if (setup.kind === "file" && this.path) {
       this.capture = new CaptureState(this.path);
@@ -75,22 +97,86 @@ export class Tab {
     if (setup.kind === "device") {
       onReport(this.id, (report) => {
         this.run.progress = report.progress;
+        // Drawn as it comes: the run's capture is shown from its first report, and kept with the runs.
+        const run = this.runs.at(-1);
+        if (report.live) {
+          if (run?.info?.id !== report.live.id) {
+            const capture = CaptureState.fromInfo(report.live, this.name);
+            capture.live = true;
+            this.keep(capture);
+          }
+          this.runs.at(-1)?.grow(report.progress.samples);
+        }
         if (!report.done) return;
         this.run.running = false;
         this.run.problem = report.problem ?? "";
         if (report.info) {
-          this.capture?.close();
-          this.capture = CaptureState.fromInfo(report.info, this.name);
+          const last = this.runs.at(-1);
+          if (last?.info?.id === report.info.id) last.finish(report.info);
+          else this.keep(CaptureState.fromInfo(report.info, this.name));
+          void this.afterRun();
+        } else {
+          // The run failed, and its live capture went with it.
+          const last = this.runs.at(-1);
+          if (last?.live) {
+            this.runs.pop();
+            if (this.capture === last) this.capture = this.runs.at(-1) ?? null;
+          }
         }
       });
     }
   }
 
+  /** Keeps a run, and shows it: the oldest goes when there are more than MOST_RUNS. */
+  private keep(capture: CaptureState): void {
+    capture.run = ++this.taken;
+    this.runs.push(capture);
+    while (this.runs.length > MOST_RUNS) this.runs.shift()?.close();
+    this.capture = capture;
+  }
+
+  /** Shows one of the runs kept. */
+  showRun(index: number): void {
+    const capture = this.runs[index];
+    if (capture) this.capture = capture;
+  }
+
+  /**
+   * After a run, running again: the next one starts, unless stop was asked for, or the decoders found the text
+   * to stop on in it, which is then shown.
+   */
+  private async afterRun(): Promise<void> {
+    const capture = this.capture;
+    if (!this.again || this.stopping || !capture) return;
+    this.run.between = true;
+    try {
+      if (this.stopOn.trim()) {
+        this.run.note = `Decoding run ${capture.run}...`;
+        if (await this.decoding.until(capture)) {
+          const hit = this.decoding.findText(this.stopOn);
+          if (hit) {
+            capture.showSpan(hit.start, hit.end, true);
+            this.run.note = `Found "${hit.text}" in run ${capture.run}`;
+            return;
+          }
+        }
+        this.run.note = "";
+      }
+    } finally {
+      this.run.between = false;
+    }
+    if (!this.again || this.stopping) return;
+    await this.startCapture(this.found);
+  }
+
   /** Starts a capture on the tab's analyzer, as it was found, with its rate and length. */
   async startCapture(found: Found | undefined): Promise<void> {
     if (this.kind !== "device" || this.run.running || !this.device) return;
+    this.found = found;
+    this.stopping = false;
     this.run.running = true;
     this.run.problem = "";
+    this.run.note = "";
     this.run.progress = null;
     try {
       await invoke("capture_start", {
@@ -109,8 +195,10 @@ export class Tab {
     }
   }
 
-  /** Stops the capture: what came so far is kept. */
+  /** Stops the capture, and running again: what came so far is kept. */
   stopCapture(): void {
+    this.stopping = true;
+    this.run.between = false;
     if (this.run.running) void invoke("capture_stop", { tab: this.id });
   }
 
@@ -126,6 +214,8 @@ export class Tab {
       channels: [...this.channels],
       baud: this.baud,
       trigger: this.trigger,
+      again: this.again,
+      stop_on: this.stopOn,
       decoders: $state.snapshot(this.decoding.uses).map((use) => ({
         id: use.id,
         channels: use.channels,
@@ -213,7 +303,8 @@ export function closeTab(tab: Tab): void {
   tab.decoding.stop();
   tab.stopCapture();
   forgetReports(tab.id);
-  tab.capture?.close();
+  for (const run of tab.runs) run.close();
+  if (tab.capture && !tab.runs.includes(tab.capture)) tab.capture.close();
   tabs.splice(index, 1);
   const after = index < view.active ? view.active - 1 : view.active;
   view.active = Math.min(after, Math.max(0, tabs.length - 1));

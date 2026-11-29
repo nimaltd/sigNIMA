@@ -54,10 +54,11 @@ fn main() {
         rate,
         samples,
         channels: device.channels.clone(),
+        trigger: None,
     };
     let stop = Arc::new(AtomicBool::new(false));
     let started = Instant::now();
-    let (capture, done) = sigrok::capture(&cli, &setup, &stop, &|_| {}).unwrap();
+    let (capture, done) = sigrok::capture(&cli, &setup, &stop, &|_| {}, None).unwrap();
     println!(
         "{samples} samples: {} came in {:.2} s, {} edges, {}",
         capture.samples,
@@ -77,12 +78,18 @@ fn main() {
         stopper.store(true, Ordering::Relaxed);
     });
     let started = Instant::now();
-    let (capture, done) = sigrok::capture(&cli, &setup, &stop, &|progress| {
-        println!(
-            "  {}: {} samples in {:.2} s",
-            progress.state, progress.samples, progress.seconds
-        )
-    })
+    let (capture, done) = sigrok::capture(
+        &cli,
+        &setup,
+        &stop,
+        &|progress| {
+            println!(
+                "  {}: {} samples in {:.2} s",
+                progress.state, progress.samples, progress.seconds
+            )
+        },
+        None,
+    )
     .unwrap();
     println!(
         "until stopped: {} samples in {:.2} s, {}",

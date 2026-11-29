@@ -28,7 +28,16 @@ export const SIGROK_DOWNLOADS = "https://sigrok.org/wiki/Downloads";
 export type Progress = { samples: number; edges: number; seconds: number; lost: number; state: string };
 
 /** What Rust says of a tab's capture: the same fields as `Report` in src-tauri's analyzers.rs. */
-export type Report = { tab: number; progress: Progress; info?: CaptureInfo; problem?: string; done: boolean };
+export type Report = {
+  tab: number;
+  progress: Progress;
+  /** Once it is done: the capture, kept. */
+  info?: CaptureInfo;
+  /** While it runs: the capture as it grows, drawn as it comes. */
+  live?: CaptureInfo;
+  problem?: string;
+  done: boolean;
+};
 
 /** The analyzers plugged in, the last time they were looked for. */
 export const analyzers: {
@@ -84,17 +93,16 @@ export const SUMP_LENGTHS = [256, 1024, 4096, 16384, 65536, 262144];
 /** The baud rates a SUMP analyzer is offered at; most take 115200, and a USB one any. */
 export const BAUDS = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 
-/** A trigger as the tab keeps it, "D3 high", read into a channel and a level. */
-export function triggerOf(text: string): { channel: number; high: boolean } | null {
-  const match = /^D(\d+) (high|low)$/.exec(text);
-  return match ? { channel: Number(match[1]), high: match[2] === "high" } : null;
-}
 
 /** A tab's capture from an analyzer: whether it runs, and how it goes. */
 export class AnalyzerRun {
   running = $state(false);
   progress: Progress | null = $state(null);
   problem = $state("");
+  /** What running again found, and where: the decoded text it stops on. */
+  note = $state("");
+  /** Running again, between two runs: the decoders read the last before the next starts. */
+  between = $state(false);
 }
 
 const listeners = new Map<number, (report: Report) => void>();

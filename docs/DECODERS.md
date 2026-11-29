@@ -18,9 +18,26 @@ again each time a file in it changes: save the file, and the tabs that use the d
 with no restart. Decode > New decoder writes one to start from, and Decode >
 Open decoders folder opens the folder.
 
-The built-in UART, SPI and I2C decoders are written the same way, in
-[ui/src/decoders](../ui/src/decoders). Copy one into the folder to change it: a
-file with the same `id` as a built-in decoder takes its place.
+## The protocols from sigNIMA-addon
+
+UART, SPI, I2C and Modbus RTU are written the same way, in their own
+repository, [sigNIMA-addon](https://github.com/nimaltd/sigNIMA-addon), and are
+not built into sigNIMA:
+
+- Installed with it. The installer holds a copy of them, which sigNIMA installs
+  on its first start into `Documents/sigNIMA/addons`, beside the decoders folder.
+- Updated from inside it. Decode > Protocols lists each with the version
+  installed and the newest on sigNIMA-addon's main branch, to install, update or
+  take out; the status bar says when there are updates. Each file is checked
+  against the SHA-256 that sigNIMA-addon's `index.json` lists before it is
+  installed.
+- Never too new. Each says the lowest sigNIMA it works with: one that needs a
+  newer sigNIMA is not installed, and the one there stays.
+
+Copy one into your decoders folder to change it: a file there with the same `id`
+takes its place, and an update never touches it. To share a protocol with
+everyone, add it to sigNIMA-addon, as its README says: with a `version` of its
+own and the lowest `signima` it works with.
 
 ## The file
 
@@ -100,8 +117,8 @@ export default {
 
 A `.yaml`, `.yml` or `.json` file in the folder describes a packet, and sits on
 the decoder named by `on`. Decode > New packet description writes one to start
-from. Modbus RTU is built in this way: see
-[modbus-rtu.yaml](../ui/src/decoders/modbus-rtu.yaml).
+from. Modbus RTU is written this way: see its
+[modbus-rtu.yaml](https://github.com/nimaltd/sigNIMA-addon/blob/main/protocols/modbus-rtu/modbus-rtu.yaml).
 
 ```yaml
 name: My sensor packet

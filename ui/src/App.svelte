@@ -12,6 +12,8 @@
   import StatusBar from "./lib/StatusBar.svelte";
   import TabBar from "./lib/TabBar.svelte";
   import UpdateDialog from "./lib/UpdateDialog.svelte";
+  import ProtocolsDialog from "./lib/ProtocolsDialog.svelte";
+  import { addons } from "./lib/addons.svelte";
   import WaveformView from "./lib/WaveformView.svelte";
   import DecoderDialog from "./lib/decode/DecoderDialog.svelte";
   import { catalog } from "./lib/decode/catalog.svelte";
@@ -31,6 +33,7 @@
   let ready = $state(false);
   let aboutOpen = $state(false);
   let settingsOpen = $state(false);
+  let protocolsOpen = $state(false);
   /** The command palette's commands while it is open. */
   let palette: Command[] | null = $state(null);
   /** What looking for a newer version found, while it is shown. */
@@ -39,7 +42,9 @@
   let decoderDialog: { tab: Tab; index: number | null } | null = $state(null);
 
   /** Whether one of the app's own dialogs is open, which has the keyboard. */
-  const dialogOpen = $derived(aboutOpen || settingsOpen || decoderDialog !== null || palette !== null || updateCheck !== null);
+  const dialogOpen = $derived(
+    aboutOpen || settingsOpen || protocolsOpen || decoderDialog !== null || palette !== null || updateCheck !== null,
+  );
   let menuBar: MenuBar;
 
   const menus = buildMenus({
@@ -52,6 +57,7 @@
       const tab = activeTab();
       if (tab?.capture?.info) decoderDialog = { tab, index: null };
     },
+    protocols: () => (protocolsOpen = true),
     settings: () => (settingsOpen = true),
     commandPalette: openPalette,
     checkUpdates: () => void lookForUpdate(true),
@@ -143,6 +149,10 @@
       // Once the tabs are back, if the settings let it.
       .then(() => appInfo)
       .then(() => (settings.updates.check ? lookForUpdate(false) : undefined))
+      .catch((error) => console.error(error))
+      // The protocols too: the status bar says when some can be updated.
+      .then(() => addons.load())
+      .then(() => (settings.updates.check ? addons.check() : undefined))
       .catch((error) => console.error(error));
     return () => void dropped.then((stop) => stop());
   });
@@ -208,11 +218,15 @@
     {/if}
   </main>
 
-  <StatusBar tab={activeTab()} {info} />
+  <StatusBar tab={activeTab()} {info} onprotocols={() => (protocolsOpen = true)} />
 </div>
 
 {#if settingsOpen}
   <SettingsDialog onclose={() => (settingsOpen = false)} />
+{/if}
+
+{#if protocolsOpen}
+  <ProtocolsDialog onclose={() => (protocolsOpen = false)} />
 {/if}
 
 {#if palette}

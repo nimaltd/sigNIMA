@@ -1,27 +1,35 @@
 //! The captures open in tabs, kept here in Rust: the UI asks for what to draw,
-//! a pixel column at a time, and never holds the samples itself.
+//! a pixel column at a time, and never holds the samples itself. A capture an
+//! analyzer is taking is kept from its start, growing, so it is drawn as it comes.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
 
 use serde::Serialize;
-use signima_core::capture::{Capture, ChannelView, Measure};
+use signima_core::capture::{Capture, Channel, ChannelView, Measure};
 use signima_core::files;
 use tauri::State;
 
 #[derive(Default)]
 pub struct Captures {
     next: AtomicU32,
-    open: Mutex<HashMap<u32, Arc<Capture>>>,
+    open: Mutex<HashMap<u32, Arc<RwLock<Capture>>>>,
 }
 
-impl Captures {
-    /// Keeps a capture, from a file or an analyzer, and says what it is.
-    pub fn keep(&self, capture: Capture) -> CaptureInfo {
-        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-        let info = CaptureInfo {
+/// A capture, read while it may still be growing.
+fn read(capture: &RwLock<Capture>) -> RwLockReadGuard<'_, Capture> {
+    capture.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl CaptureInfo {
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    fn of(id: u32, capture: &Capture) -> Self {
+        CaptureInfo {
             id,
             sample_rate: capture.sample_rate,
             samples: capture.samples,
@@ -35,15 +43,68 @@ impl Captures {
                 .iter()
                 .map(|channel| channel.edges.len() as u64)
                 .sum(),
-        };
+        }
+    }
+}
+
+impl Captures {
+    /// Keeps a capture, from a file or an analyzer, and says what it is.
+    pub fn keep(&self, capture: Capture) -> CaptureInfo {
+        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let info = CaptureInfo::of(id, &capture);
         self.open
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, Arc::new(capture));
+            .insert(id, Arc::new(RwLock::new(capture)));
         info
     }
 
-    fn get(&self, id: u32) -> Result<Arc<Capture>, String> {
+    /// Keeps a capture an analyzer is about to take, empty, for it to fill as the samples come.
+    pub fn live(
+        &self,
+        sample_rate: u64,
+        names: Vec<String>,
+    ) -> (CaptureInfo, Arc<RwLock<Capture>>) {
+        let capture = Capture {
+            sample_rate,
+            samples: 0,
+            channels: names
+                .into_iter()
+                .map(|name| Channel {
+                    name,
+                    ..Channel::default()
+                })
+                .collect(),
+        };
+        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let info = CaptureInfo::of(id, &capture);
+        let shared = Arc::new(RwLock::new(capture));
+        self.open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, shared.clone());
+        (info, shared)
+    }
+
+    /// Puts a capture taken in the place of its live copy, under the same id, and says what it is.
+    pub fn replace(&self, id: u32, capture: Capture) -> CaptureInfo {
+        let info = CaptureInfo::of(id, &capture);
+        self.open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, Arc::new(RwLock::new(capture)));
+        info
+    }
+
+    /// Lets a capture go: a live one whose run failed.
+    pub fn forget(&self, id: u32) {
+        self.open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+
+    fn get(&self, id: u32) -> Result<Arc<RwLock<Capture>>, String> {
         self.open
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -85,7 +146,9 @@ pub async fn capture_view(
     pixels: usize,
     captures: State<'_, Captures>,
 ) -> Result<Vec<ChannelView>, String> {
-    Ok(captures.get(id)?.view(from, to, pixels.min(16_384)))
+    let capture = captures.get(id)?;
+    let view = read(&capture).view(from, to, pixels.min(16_384));
+    Ok(view)
 }
 
 /// The pulse at a sample of a channel, and its period.
@@ -97,6 +160,7 @@ pub async fn capture_measure(
     captures: State<'_, Captures>,
 ) -> Result<Option<Measure>, String> {
     let capture = captures.get(id)?;
+    let capture = read(&capture);
     Ok(capture
         .channels
         .get(channel)
@@ -113,6 +177,7 @@ pub async fn capture_count(
     captures: State<'_, Captures>,
 ) -> Result<usize, String> {
     let capture = captures.get(id)?;
+    let capture = read(&capture);
     Ok(capture.channels.get(channel).map_or(0, |channel| {
         channel.edges_in(from.min(to), from.max(to)).len()
     }))
@@ -126,7 +191,7 @@ pub async fn capture_save(
     captures: State<'_, Captures>,
 ) -> Result<(), String> {
     let capture = captures.get(id)?;
-    tauri::async_runtime::spawn_blocking(move || files::save(&capture, &PathBuf::from(path)))
+    tauri::async_runtime::spawn_blocking(move || files::save(&read(&capture), &PathBuf::from(path)))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -140,6 +205,7 @@ pub async fn capture_edges(
     captures: State<'_, Captures>,
 ) -> Result<tauri::ipc::Response, String> {
     let capture = captures.get(id)?;
+    let capture = read(&capture);
     let channel = capture
         .channels
         .get(channel)

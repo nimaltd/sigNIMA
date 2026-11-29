@@ -1,0 +1,47 @@
+{
+  "format": "sigNIMA addons",
+  "version": 1,
+  "protocols": [
+    {
+      "id": "i2c",
+      "name": "I2C",
+      "description": "Two-wire bus: SCL and SDA, 7-bit addresses",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/i2c/i2c.js",
+      "size": 2377,
+      "sha256": "3496eba4b8d682430488cb2d1fa8d80960e1096252b743c5939243e99035854b"
+    },
+    {
+      "id": "modbus-rtu",
+      "name": "Modbus RTU",
+      "description": "Modbus RTU frames on a UART, split by 3.5 characters of silence",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "on": "uart",
+      "file": "protocols/modbus-rtu/modbus-rtu.yaml",
+      "size": 1238,
+      "sha256": "ebd54dfffb8423b5cc68d4f3e70c73b94af539daaab8c28a7262f99ea9478a19"
+    },
+    {
+      "id": "spi",
+      "name": "SPI",
+      "description": "Serial Peripheral Interface: SCK, MOSI, MISO and CS",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/spi/spi.js",
+      "size": 2810,
+      "sha256": "c93db787618d7b61e0658a38db09d9771b2eff1adc37ecb993da5c0bac7c07af"
+    },
+    {
+      "id": "uart",
+      "name": "UART",
+      "description": "Asynchronous serial: start bit, data, parity, stop bits",
+      "version": "1.0.0",
+      "signima": "0.0.1",
+      "file": "protocols/uart/uart.js",
+      "size": 3189,
+      "sha256": "46ce900d5f4e35e1f605479055503880ece251f144e634ff8348f1badb97c3fc"
+    }
+  ]
+}

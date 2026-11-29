@@ -101,8 +101,8 @@
   }
 
   const grouped = $derived([
-    { title: "Built in", list: catalog.decoders.filter((decoder) => decoder.builtIn) },
-    { title: "Your decoders folder", list: catalog.decoders.filter((decoder) => !decoder.builtIn) },
+    { title: "Protocols", list: catalog.decoders.filter((decoder) => decoder.addon) },
+    { title: "Your decoders folder", list: catalog.decoders.filter((decoder) => !decoder.addon) },
   ]);
 </script>
 
@@ -123,7 +123,7 @@
             >
               <span class="name">{decoder.name}</span>
               <span class="dlg-muted">{decoder.description}</span>
-              <span class="dlg-muted file">{decoder.replaced ? `${decoder.file}, in place of the built-in one` : decoder.file}</span>
+              <span class="dlg-muted file">{decoder.replaced ? `${decoder.file}, in place of the installed one` : decoder.file}</span>
             </button>
           {/each}
         {/if}

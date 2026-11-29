@@ -35,6 +35,10 @@ export class Decoding {
   version = $state(0);
   private worker: Worker | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The capture `found` is of, once its decoders were done with it. */
+  private decodedFor: CaptureState | null = null;
+  /** Those waiting for a capture's results. */
+  private waiters: { capture: CaptureState; done: (decoded: boolean) => void }[] = [];
 
   constructor(uses: DecoderUse[] = []) {
     this.uses = uses.map((use) => ({ ...use, channels: { ...use.channels }, options: { ...use.options } }));
@@ -71,6 +75,40 @@ export class Decoding {
     this.running = false;
   }
 
+  /** The decoders are done with a capture: what waits for its results gets them. */
+  private settled(capture: CaptureState): void {
+    this.decodedFor = capture;
+    const ready = this.waiters.filter((waiter) => waiter.capture === capture);
+    this.waiters = this.waiters.filter((waiter) => waiter.capture !== capture);
+    for (const waiter of ready) waiter.done(true);
+  }
+
+  /** Waits until the decoders are done with a capture; false when they are not within `seconds`. */
+  until(capture: CaptureState, seconds = SECONDS + 10): Promise<boolean> {
+    if (this.decodedFor === capture && !this.running) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const waiter = { capture, done: resolve };
+      this.waiters.push(waiter);
+      setTimeout(() => {
+        if (!this.waiters.includes(waiter)) return;
+        this.waiters = this.waiters.filter((other) => other !== waiter);
+        resolve(false);
+      }, seconds * 1000);
+    });
+  }
+
+  /** The first of what the decoders found whose text has `text` in it, any case; null when none has. */
+  findText(text: string): Annotation | null {
+    const wanted = text.trim().toLowerCase();
+    if (!wanted) return null;
+    let first: Annotation | null = null;
+    for (const found of this.found) {
+      const hit = found.annotations.find((annotation) => annotation.text.toLowerCase().includes(wanted));
+      if (hit && (!first || hit.start < first.start)) first = hit;
+    }
+    return first;
+  }
+
   /** Runs every decoder on the capture again, from the start. */
   async run(capture: CaptureState): Promise<void> {
     this.stop();
@@ -78,6 +116,7 @@ export class Decoding {
     if (!info || this.uses.length === 0) {
       this.found = [];
       this.version++;
+      this.settled(capture);
       return;
     }
     const missing: (string | undefined)[] = this.uses.map((use) =>
@@ -93,6 +132,7 @@ export class Decoding {
       this.running = false;
       this.found = this.uses.map(() => ({ annotations: [], rows: new Map(), problem: String(error) }));
       this.version++;
+      this.settled(capture);
       return;
     }
     const request: RunRequest = {
@@ -120,18 +160,21 @@ export class Decoding {
         problem: `stopped after ${SECONDS} s: the decoders took too long`,
       }));
       this.version++;
+      this.settled(capture);
     }, (SECONDS + 5) * 1000);
     worker.onmessage = (event: MessageEvent<{ results: UseResult[] }>) => {
       if (this.worker !== worker) return;
       this.found = event.data.results.map((result, index) => sorted(result, missing[index]));
       this.stop();
       this.version++;
+      this.settled(capture);
     };
     worker.onerror = (event) => {
       if (this.worker !== worker) return;
       this.found = this.uses.map(() => ({ annotations: [], rows: new Map(), problem: event.message }));
       this.stop();
       this.version++;
+      this.settled(capture);
     };
     worker.postMessage(request);
   }

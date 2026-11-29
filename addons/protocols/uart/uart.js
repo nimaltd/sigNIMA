@@ -1,6 +1,6 @@
 // UART: one wire, idle high, each frame a start bit, the data, maybe a parity
-// bit, and stop bits. Built into sigNIMA, and written as any decoder in the
-// decoders folder is: copy it there, change it, and it takes this one's place.
+// bit, and stop bits. Written as any decoder in your decoders folder is: copy
+// it there, change it, and it takes this one's place.
 
 /** A byte as text: the character itself when it is printable, or its hex. */
 function show(value, bits, format) {
@@ -15,6 +15,8 @@ function show(value, bits, format) {
 export default {
   id: "uart",
   name: "UART",
+  version: "1.0.0",
+  signima: "0.0.1",
   description: "Asynchronous serial: start bit, data, parity, stop bits",
   channels: [{ id: "rx", name: "RX" }],
   options: {

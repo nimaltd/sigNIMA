@@ -1,10 +1,20 @@
 <script lang="ts">
+  import { addons } from "./addons.svelte";
   import { look, stateText } from "./state";
   import type { Tab } from "./tabs.svelte";
 
   type AppInfo = { version: string; os: string; arch: string };
 
-  let { tab, info }: { tab: Tab | undefined; info: AppInfo | undefined } = $props();
+  let {
+    tab,
+    info,
+    onprotocols,
+  }: {
+    tab: Tab | undefined;
+    info: AppInfo | undefined;
+    /** Opens Decode > Protocols. */
+    onprotocols: () => void;
+  } = $props();
 </script>
 
 <footer class="status">
@@ -14,6 +24,12 @@
     <span>No tab open</span>
   {/if}
   <span class="spacer"></span>
+  {#if addons.updates > 0}
+    <button class="updates" title="Decode > Protocols: newer versions are on sigNIMA-addon" onclick={onprotocols}>
+      {addons.updates === 1 ? "1 protocol update" : `${addons.updates} protocol updates`}
+    </button>
+    <span class="divider"></span>
+  {/if}
   {#if info}
     <span>sigNIMA v{info.version}</span>
     <span class="divider"></span>
@@ -34,6 +50,19 @@
     white-space: nowrap;
     background: var(--panel);
     border-top: 1px solid var(--border);
+  }
+
+  .updates {
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .updates:hover {
+    text-decoration: underline;
   }
 
   .state {

@@ -78,5 +78,34 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   stopped.
 - The Welcome tab says whether sigrok-cli was found, and which version, or what it
   brings and where to get it.
+- Protocols from [sigNIMA-addon](https://github.com/nimaltd/sigNIMA-addon): UART,
+  SPI, I2C and Modbus RTU are no longer built in. The installer holds a copy, which
+  sigNIMA installs on its first start into `Documents/sigNIMA/addons`, and Decode >
+  Protocols installs, updates and takes them out from sigNIMA-addon's main branch,
+  each file checked against its SHA-256. Each protocol has a version of its own and
+  says the lowest sigNIMA it works with: one too new is not installed. The status bar
+  says when there are updates. A file in the decoders folder with the same id comes
+  first, and an update never touches it.
+- A capture from an FX2 board or through sigrok-cli is drawn as it comes: its
+  waveforms show from the run's start, four times a second, and go on showing the
+  whole capture as it grows, unless zoomed in. Stopped, what came is kept where it
+  is, and the decoders read it once it is done. A SUMP analyzer's samples come all
+  at the end, as its memory is read.
+- Triggers: each channel rises, falls, either, is high or is low, and all at once start
+  the capture: a pattern, with an edge to say the very sample. Set from the Trigger
+  button over the waveforms, or Capture > Trigger, a channel's button going round what
+  it waits for. A tenth of the capture comes from before it. A SUMP analyzer takes the
+  levels in its own trigger stage; for FX2 boards and sigrok-cli the trigger is found
+  in the samples as they come, and what comes before it is let go of while it waits.
+- Run again and again, from Again or the Capture menu: each run follows the last, and
+  the last 20 are kept, picked from a list. With a text to stop on, running again stops
+  at the first run whose decoders find it, and shows it.
+- Find in the decoders' row: each decoded value with the text in it, one after another,
+  with Enter and Shift+Enter, shown close enough to read.
+
+### Fixed
+
+- An FX2 capture no longer says samples were lost when it was too short to tell, with
+  the USB transfers still on their way when it ended.
 
 [Unreleased]: https://github.com/nimaltd/sigNIMA/commits/main

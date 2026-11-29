@@ -366,20 +366,42 @@
   });
 
   // The decoders run again when the capture opens, when one is added, changed or taken away, and when the
-  // decoders folder changes: a decoder saved there decodes at once.
+  // decoders folder changes: a decoder saved there decodes at once. A capture still being taken is decoded
+  // once it is done.
   $effect(() => {
     void tab.decoding.uses;
     void catalog.version;
-    if (capture.info && catalog.version > 0) void tab.decoding.run(capture);
+    if (capture.info && catalog.version > 0 && !capture.live) void tab.decoding.run(capture);
   });
 
   /** Shows a decoded line in the middle of the waveforms, closer if it is too small to see. */
   function pick(annotation: Annotation) {
-    const span = capture.to - capture.from;
-    const wanted = Math.max(span > (annotation.end - annotation.start) * 400 ? (annotation.end - annotation.start) * 40 : span, 16);
-    const middle = (annotation.start + annotation.end) / 2;
-    capture.setRange(middle - wanted / 2, middle + wanted / 2);
-    capture.cursorA = annotation.start;
+    capture.showSpan(annotation.start, annotation.end);
+  }
+
+  /** Find: decoded text, and which of what has it is shown; -1 before the first is. */
+  let findText = $state("");
+  let findAt = $state(-1);
+  /** What the decoders found with the text in it, any case, in the order it came. */
+  const matches = $derived.by(() => {
+    void tab.decoding.version;
+    const wanted = findText.trim().toLowerCase();
+    if (!wanted) return [];
+    const out: Annotation[] = [];
+    for (const found of tab.decoding.found) {
+      for (const annotation of found.annotations) {
+        if (annotation.text.toLowerCase().includes(wanted)) out.push(annotation);
+      }
+    }
+    return out.sort((a, b) => a.start - b.start || a.end - b.end);
+  });
+
+  /** Shows the next of what has the text, or with -1 the one before, going round. */
+  function findStep(step: 1 | -1) {
+    const count = matches.length;
+    if (count === 0) return;
+    findAt = findAt < 0 ? (step > 0 ? 0 : count - 1) : (findAt + step + count) % count;
+    capture.showSpan(matches[findAt].start, matches[findAt].end, true);
   }
 
   function removeDecoder(index: number) {
@@ -544,6 +566,30 @@
       {#if tab.decoding.running}<span class="dim">Decoding...</span>{/if}
       <span class="spacer"></span>
       {#if tab.decoding.uses.length > 0}
+        <input
+          class="field find"
+          placeholder="Find decoded"
+          title="Enter shows the next with this text, Shift+Enter the one before"
+          spellcheck="false"
+          value={findText}
+          oninput={(event) => {
+            findText = event.currentTarget.value;
+            findAt = -1;
+          }}
+          onkeydown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              findStep(event.shiftKey ? -1 : 1);
+            }
+          }}
+        />
+        {#if findText.trim()}
+          <button class="btn small" title="The one before (Shift+Enter)" disabled={matches.length === 0} onclick={() => findStep(-1)}>‹</button>
+          <button class="btn small" title="The next (Enter)" disabled={matches.length === 0} onclick={() => findStep(1)}>›</button>
+          <span class="dim">{matches.length === 0 ? "none" : findAt < 0 ? `${matches.length} found` : `${findAt + 1} of ${matches.length}`}</span>
+        {/if}
+      {/if}
+      {#if tab.decoding.uses.length > 0}
         <button class="btn small" class:on={tab.showList} aria-pressed={tab.showList} onclick={() => (tab.showList = !tab.showList)}>
           Decoded list
         </button>
@@ -666,6 +712,12 @@
 
   .btn.on {
     border-color: var(--accent);
+  }
+
+  .find {
+    width: 16ch;
+    height: 24px;
+    font-size: 12px;
   }
 
   .readout {

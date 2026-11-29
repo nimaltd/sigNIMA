@@ -70,9 +70,15 @@ pub struct TabSetup {
     /// A SUMP analyzer's baud rate; 0 for 115200.
     #[serde(skip_serializing_if = "is_zero_u32")]
     pub baud: u32,
-    /// A SUMP trigger: a channel and its level, as "D3 high"; empty for none.
+    /// The trigger: each channel's edge or level, all at once, as "D0 rise, D3 high"; empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub trigger: String,
+    /// Whether a run is followed by another, until stopped.
+    #[serde(skip_serializing_if = "is_false")]
+    pub again: bool,
+    /// While running again: decoded text that stops the runs where it is found; empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub stop_on: String,
     /// The decoders on it, in the order they were added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decoders: Vec<DecoderSetup>,
@@ -84,6 +90,10 @@ fn is_zero(value: &u64) -> bool {
 
 fn is_zero_u32(value: &u32) -> bool {
     *value == 0
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// The window's place and size.

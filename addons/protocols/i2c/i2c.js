@@ -1,10 +1,12 @@
 // I2C: a clock and a data line, both pulled up; a start, an address with read
-// or write, bytes each with an ACK, and a stop. Built into sigNIMA, and written
-// as any decoder in the decoders folder is.
+// or write, bytes each with an ACK, and a stop. Written as any decoder in your
+// decoders folder is.
 
 export default {
   id: "i2c",
   name: "I2C",
+  version: "1.0.0",
+  signima: "0.0.1",
   description: "Two-wire bus: SCL and SDA, 7-bit addresses",
   channels: [
     { id: "scl", name: "SCL" },
