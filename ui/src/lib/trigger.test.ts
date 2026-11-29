@@ -2,7 +2,17 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { conditionsOf, levelsOnly, nextWhen, summaryOf, textOf, triggerOf, withChannel } from "./trigger.ts";
+import {
+  conditionsOf,
+  levelOf,
+  levelsOnly,
+  nextWhen,
+  summaryOf,
+  textOf,
+  triggerOf,
+  withChannel,
+  withLevel,
+} from "./trigger.ts";
 
 test("a trigger is read from the tab's text, and written back the same", () => {
   assert.deepEqual(conditionsOf("D3 high, D0 rise"), [
@@ -33,4 +43,28 @@ test("one channel's part is changed or taken out, and the trigger is said short"
   assert.equal(withChannel(text, 0, undefined), "D3 low");
   assert.equal(levelsOnly("D3 low"), true);
   assert.equal(levelsOnly(text), false);
+});
+
+test("an analog channel's level is kept beside the logic channels, and sent only with analog channels", () => {
+  let text = withLevel("D0 rise", { channel: 1, when: "rise", level: 1.5 });
+  assert.equal(text, "D0 rise, A1 rise 1.5");
+  assert.deepEqual(levelOf(text), { channel: 1, when: "rise", level: 1.5 });
+  // A logic channel changed keeps the level, and the level changed keeps the logic channels.
+  text = withChannel(text, 3, "high");
+  assert.equal(text, "D0 rise, D3 high, A1 rise 1.5");
+  assert.equal(withLevel(text, { channel: 0, when: "low", level: -0.25 }), "D0 rise, D3 high, A0 low -0.25");
+  assert.equal(withLevel(text, null), "D0 rise, D3 high");
+  assert.deepEqual(triggerOf(text), {
+    conditions: [
+      { channel: 0, when: "rise" },
+      { channel: 3, when: "high" },
+    ],
+  });
+  assert.deepEqual(triggerOf("A1 fall 2", true), { conditions: [], analog: { channel: 1, when: "fall", level: 2 } });
+  assert.equal(triggerOf("A1 fall 2"), null);
+  assert.equal(levelOf("A1 fall nothing, A2 sideways 1"), null);
+  assert.equal(
+    summaryOf(text, (channel) => `D${channel}`, (channel) => ["CH1", "CH2"][channel]),
+    "D0↑ D3=1 CH2↑1.5",
+  );
 });

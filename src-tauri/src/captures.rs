@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
 
 use serde::Serialize;
+use signima_core::analog::{AnalogView, Stats};
 use signima_core::capture::{Capture, Channel, ChannelView, Measure};
 use signima_core::files;
 use tauri::State;
@@ -43,8 +44,31 @@ impl CaptureInfo {
                 .iter()
                 .map(|channel| channel.edges.len() as u64)
                 .sum(),
+            analog: capture
+                .analog
+                .iter()
+                .map(|channel| {
+                    let bounds = channel.bounds();
+                    AnalogInfo {
+                        name: channel.name.clone(),
+                        unit: channel.unit.clone(),
+                        low: bounds.map(|(low, _)| low),
+                        high: bounds.map(|(_, high)| high),
+                    }
+                })
+                .collect(),
         }
     }
+}
+
+/// An analog channel, as a tab needs to know it: its name, its unit, and the
+/// lowest and highest it goes, for its scale.
+#[derive(Clone, Serialize)]
+pub struct AnalogInfo {
+    name: String,
+    unit: String,
+    low: Option<f32>,
+    high: Option<f32>,
 }
 
 impl Captures {
@@ -75,6 +99,7 @@ impl Captures {
                     ..Channel::default()
                 })
                 .collect(),
+            analog: Vec::new(),
         };
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         let info = CaptureInfo::of(id, &capture);
@@ -123,6 +148,8 @@ pub struct CaptureInfo {
     channels: Vec<String>,
     /// Every channel's edges, together.
     edges: u64,
+    /// The analog channels, after the digital ones.
+    analog: Vec<AnalogInfo>,
 }
 
 /// Opens a capture file, away from the window, and keeps it.
@@ -149,6 +176,102 @@ pub async fn capture_view(
     let capture = captures.get(id)?;
     let view = read(&capture).view(from, to, pixels.min(16_384));
     Ok(view)
+}
+
+/// What every analog channel shows from sample `from` to sample `to`, `pixels` wide.
+#[tauri::command]
+pub async fn capture_analog_view(
+    id: u32,
+    from: f64,
+    to: f64,
+    pixels: usize,
+    captures: State<'_, Captures>,
+) -> Result<Vec<AnalogView>, String> {
+    let capture = captures.get(id)?;
+    let capture = read(&capture);
+    let pixels = pixels.min(16_384);
+    Ok(capture
+        .analog
+        .iter()
+        .map(|channel| channel.view(from, to, pixels))
+        .collect())
+}
+
+/// An analog channel's value at a sample, when it has one.
+#[tauri::command]
+pub async fn capture_analog_value(
+    id: u32,
+    channel: usize,
+    at: u64,
+    captures: State<'_, Captures>,
+) -> Result<Option<f32>, String> {
+    let capture = captures.get(id)?;
+    let capture = read(&capture);
+    Ok(capture
+        .analog
+        .get(channel)
+        .and_then(|channel| channel.value_at(at)))
+}
+
+/// What an analog channel did from sample `from` to sample `to`, away from the
+/// window: a long stretch reads every sample in it.
+#[tauri::command]
+pub async fn capture_analog_stats(
+    id: u32,
+    channel: usize,
+    from: u64,
+    to: u64,
+    captures: State<'_, Captures>,
+) -> Result<Option<Stats>, String> {
+    let capture = captures.get(id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        read(&capture)
+            .analog
+            .get(channel)
+            .and_then(|channel| channel.stats(from.min(to), from.max(to) + 1))
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Makes a digital channel of an analog one, high above `level` and low below
+/// it, with `hysteresis` to spare, so decoders read it. It comes after the
+/// digital channels, or takes the place of one made of the same analog channel
+/// before, and is named for it: "A0 at 1.65 V". Says what the capture is now.
+#[tauri::command]
+pub async fn capture_threshold(
+    id: u32,
+    channel: usize,
+    level: f32,
+    hysteresis: f32,
+    captures: State<'_, Captures>,
+) -> Result<CaptureInfo, String> {
+    let shared = captures.get(id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut capture = shared.write().unwrap_or_else(PoisonError::into_inner);
+        let analog = capture
+            .analog
+            .get(channel)
+            .ok_or("the capture has no such analog channel")?;
+        let unit = if analog.unit.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", analog.unit)
+        };
+        let made_of = format!("{} at ", analog.name);
+        let digital = analog.to_channel(format!("{made_of}{level}{unit}"), level, hysteresis);
+        match capture
+            .channels
+            .iter()
+            .position(|known| known.name.starts_with(&made_of))
+        {
+            Some(place) => capture.channels[place] = digital,
+            None => capture.channels.push(digital),
+        }
+        Ok(CaptureInfo::of(id, &capture))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// The pulse at a sample of a channel, and its period.

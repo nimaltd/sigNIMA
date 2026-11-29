@@ -9,9 +9,10 @@
       "version": "1.0.0",
       "signima": "0.0.1",
       "on": "spi",
+      "group": "device",
       "file": "protocols/ads1299/ads1299.js",
-      "size": 9204,
-      "sha256": "3e71c9db74d9280961ce24227bae6902c629243200ee8f22f311606ae1df0396"
+      "size": 9223,
+      "sha256": "6013fd625d2a06d944892bddbed480d3a55bc122eced0f79628aaacb920b31ca"
     },
     {
       "id": "can",
@@ -29,9 +30,10 @@
       "description": "Humidity and temperature sensors on one wire: DHT11, DHT22, AM2302",
       "version": "1.0.0",
       "signima": "0.0.1",
+      "group": "device",
       "file": "protocols/dht/dht.js",
-      "size": 3252,
-      "sha256": "063784d0f276d75dfdab523dbb0e802f1a90fddd8474206cc5faa307f5b6b2de"
+      "size": 3271,
+      "sha256": "c864d523ccc8a145d746465eadc16304b96265909def990d057826d7fe6653db"
     },
     {
       "id": "i2c",
@@ -118,11 +120,11 @@
       "id": "spi",
       "name": "SPI",
       "description": "Serial Peripheral Interface: SCK, MOSI, MISO and CS",
-      "version": "1.0.1",
+      "version": "1.0.0",
       "signima": "0.0.1",
       "file": "protocols/spi/spi.js",
       "size": 2942,
-      "sha256": "4a395859d9db00fb7875116302d0d983c3eff9cdbff6b08bbfc950e2d2df6271"
+      "sha256": "7ef4b00ba60b668083130944be5a7f1e8d61301de3ffb983c86554c25342a104"
     },
     {
       "id": "swd",
@@ -160,9 +162,10 @@
       "description": "Addressable LEDs: WS2812, WS2812B, SK6812, NeoPixel",
       "version": "1.0.0",
       "signima": "0.0.1",
+      "group": "device",
       "file": "protocols/ws2812/ws2812.js",
-      "size": 2408,
-      "sha256": "e7a535c6764b693f7fbdfbd679d662a57dca41b1a635d94172ac7b72d80f2322"
+      "size": 2427,
+      "sha256": "bada0bdc8a3aa30b8199b3c00c40cc1fce0d3495d137c6ca8a37372ae00bc96a"
     }
   ]
 }

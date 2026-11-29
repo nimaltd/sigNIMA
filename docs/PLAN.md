@@ -100,9 +100,9 @@ its own, when the user has it installed:
   reads the samples from its output as they come
 - sigNIMA says which devices need it, and where to get it, when it is not found
 
-Saleae's newer analyzers (Logic 8, Logic Pro) speak only to Saleae's own Logic 2. Their
-captures still open in sigNIMA through Saleae's binary export, and Logic 2's automation
-API could start them later.
+Saleae's newer analyzers (Logic 8, Logic Pro) speak only to Saleae's own Logic 2.
+Phase 11 starts them through Logic 2's automation API, with Logic 2 running, and reads
+what they took from its raw export.
 
 ---
 
@@ -170,8 +170,8 @@ export default {
 
 JavaScript, not Python: the web view already runs it fast, there is nothing to install,
 and nothing big rides along in the installers. sigrok's own decoders are Python under
-GPL-3.0, so they cannot ship in sigNIMA. Running them through the user's own install is
-in Later.
+GPL-3.0, so they cannot ship in sigNIMA, and they are not run through the user's own
+install either: protocols are sigNIMA's own, in sigNIMA-addon or in the folder.
 
 ### The folder
 
@@ -283,8 +283,7 @@ edge store -> edges in chunks -> decoder Workers -> annotations -> rows, list, s
 
 ## Open questions
 
-1. **Saleae Logic 8 and Pro:** only through files, or also through Logic 2's automation
-   API? (Files first)
+1. **Saleae Logic 8 and Pro:** through Logic 2's automation API, in Phase 11.
 
 Answered in November 2026: no firmware of our own, only the standard ones; many kinds
 of analyzer, the FX2 first; protocols easy to add, from a folder; fx2lafw's files ship
@@ -433,15 +432,81 @@ Done when each decoder reads the signal it is for. Done: 23 tests, one or more a
 decoder, made at the timings the protocols have; PWM read the 10 kHz square from the
 H503 here, through the FX2 board.
 
-### Phase 9: 1.0
+### Phase 9: help and the builds
 
-- [x] 1.0.0 for Windows, macOS and Linux, not signed yet
+- [x] Builds for Windows, macOS and Linux, not signed yet
 - [x] Help pages on the website, linked from the Help menu, the About box and the README
+
+1.0 waits for analog channels and more analyzers: Phases 10 and 11.
+
+### Phase 10: analog channels
+
+- [x] A capture holds analog channels beside the digital ones: each one's samples as
+  32-bit floats, at the capture's rate, with its name and unit. The samples stay in
+  Rust, as the edges do, and the window gets what each pixel shows: from a summary of
+  the lowest and highest of each block of 64 samples, and of 64 blocks, so a pixel
+  over a million samples reads a few hundred numbers
+- [x] Files: the analog parts of sigrok's `.sr`, read and written as PulseView does;
+  VCD's real variables; CSV columns with decimals
+- [x] Drawn in a row of its own, three rows high, with its highest, lowest and zero
+  marked: the lowest and highest a pixel holds zoomed out, the line zoomed in, a dot a
+  sample closer still. Quick on 100 million samples, as the digital rows are
+- [x] Measured: the value under the pointer, and between A and B the lowest, highest,
+  mean, RMS and frequency
+- [x] Made digital at a level, with a twentieth of its swing as hysteresis, from a
+  right-click on its name: a digital channel of its own, "A0 at 1.65 V", which
+  decoders read, kept with the tab and made again in each capture that comes
+- [x] A trigger on an analog channel's level: rising or falling through it, either, or
+  above or below it, with the logic channels' conditions. sigrok's soft trigger takes
+  no analog level, so sigNIMA looks for it: each run takes twice the length, the level
+  is looked for where a tenth comes before it and the rest after, and runs go on until
+  it comes, as a scope waits. A twentieth of the channel's swing is its hysteresis.
+  Tested with the demo device's sine, and with a level it never reaches
+- [x] sigrok-cli's devices with analog channels, ticked in the capture tab: it writes
+  a session file, read when it is done, so nothing shows while it runs, and a capture
+  takes a length. Its own trigger, `--triggers`, waits for the logic channels' edges
+  and levels. Tested with its demo device's four waves
+
+Done when an analog channel from a file, from sigrok-cli's demo device and from an
+analyzer is drawn, measured, and decoded at a threshold.
+
+Waiting for a scope to test with, in Later: Hantek's 6022BE and 6022BL directly, and
+scopes whose rate sigrok-cli cannot set. Until then a Hantek 6022 comes through
+sigrok-cli, whose hantek-6xxx driver takes it, with Analog ticked.
+
+### Phase 11: more analyzers
+
+- [x] The Raspberry Pi Pico and Pico 2 with gusmanb's LogicAnalyzer firmware 6.0 and
+  later, flashed from its own releases, found by the USB ID it gives them, 1209:3020:
+  its first 8, 16 or 24 channels, its rates to 100 MHz (200 MHz with its turbo build)
+  and as many samples as its memory holds for them. Its trigger is a level: one
+  channel's, or a pattern on channels next to each other among D0 to D15, which a bare
+  Pico reads with GPIO 0 and 1 joined. Its protocol read from its source, which is
+  GPL-3.0: sigNIMA speaks to it, and ships none of it. Tested with a Pico in memory
+  that answers as its firmware does, and with a real Pico, a bare RP2040 board with
+  firmware 6.0: found, captures of 8, 16 and 24 channels to all its memory, a level
+  trigger, patterns of 3, 8 and 12 channels with GPIO 0 and 1 joined, Stop while it
+  waits and as its samples come. Its inputs were open, so no signal was checked
+- [ ] Saleae's Logic 8, Logic Pro 8 and Logic Pro 16 through Logic 2's automation API,
+  with Logic 2 running: their digital and analog channels, taken there and read from
+  its raw export
+- [ ] Kingst LA and DSLogic need their makers' firmware, which cannot ship in sigNIMA:
+  they stay with sigrok-cli, whose newer builds bring the Kingst
+
+Done when a capture comes from a Pico, and from a Saleae through Logic 2, each where
+there is one to test with.
+
+### Phase 12: 1.0
+
+- [ ] 1.0.0 for Windows, macOS and Linux, not signed yet, released on GitHub with its
+  pages on the website
 
 ### Later
 
-- [ ] sigrok's Python decoders through the user's own sigrok install
-- [ ] Saleae Logic 8 and Pro through Logic 2's automation API
-- [ ] Analog channels from the analyzers that have them
+- [ ] Hantek's 6022BE and 6022BL USB scopes, two channels, directly: fx2lafw's builds
+  for them come in the same package as the ones sigNIMA ships, with the same licence.
+  Sainsmart's DDS120 and the YiXingDianZi MDSO, the same. Waits for one to test with
+- [ ] Scopes whose rate sigrok-cli cannot set, as Rigol's, Siglent's and Hameg's: their
+  timebase, and a frame at a time. Waits for one to test with
 - [ ] A decoded UART sent on to terNIMA
 - [ ] winget, Homebrew and Flathub

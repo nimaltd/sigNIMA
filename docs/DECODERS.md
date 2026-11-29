@@ -53,6 +53,7 @@ export default {
     mode: { name: "Mode", default: "a", values: ["a", "b"] },
   },
   rows: { bits: "Bits", bytes: "Bytes", errors: "Errors" },
+  group: "device",              // left out for a protocol
 
   *decode(s) {
     for (;;) {
@@ -63,6 +64,12 @@ export default {
   },
 };
 ```
+
+Add decoder lists the protocols first, such as UART, SPI or 1-Wire, then the
+devices with signals of their own, such as a DHT22, then the components read on
+top of a protocol, such as an ADS1299 on SPI. `group: "device"` puts a decoder
+with the devices, or, with `on`, with the components on a bus. A packet
+description takes `group: device` too.
 
 ## Waiting
 

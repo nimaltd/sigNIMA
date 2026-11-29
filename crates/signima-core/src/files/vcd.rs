@@ -1,13 +1,18 @@
 //! Value Change Dump, `.vcd`: the text format of logic simulators, which
 //! sigrok, PulseView and GTKWave read and write. Only the changes are in it,
-//! at times counted in its timescale.
+//! at times counted in its timescale. A `real` variable is an analog channel,
+//! its value held from one change to the next.
 
 use std::fs;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use super::{FileResult, change_points, parse_rate, rate_text};
+use crate::analog::Analog;
 use crate::capture::{Capture, EdgeBuilder};
+
+/// The most samples an analog channel of a dump is made of: each takes 4 bytes.
+const MOST_ANALOG_SAMPLES: u64 = 100_000_000;
 
 /// A variable of the dump: which channels its bits are.
 struct Var {
@@ -24,6 +29,8 @@ pub fn read(path: &Path) -> FileResult<Capture> {
     let mut rate_said: Option<u64> = None;
     let mut ids: Vec<(String, Var)> = Vec::new();
     let mut names: Vec<String> = Vec::new();
+    // Real variables: each one's id and name.
+    let mut reals: Vec<(String, String)> = Vec::new();
 
     // The header, up to $enddefinitions.
     while let Some(word) = words.next() {
@@ -46,6 +53,10 @@ pub fn read(path: &Path) -> FileResult<Capture> {
                 }
                 let width: usize = fields[1].parse().unwrap_or(1).max(1);
                 let name = fields[3];
+                if fields[0] == "real" {
+                    reals.push((fields[2].to_string(), name.to_string()));
+                    continue;
+                }
                 let first = names.len();
                 if width == 1 {
                     names.push(name.to_string());
@@ -71,7 +82,7 @@ pub fn read(path: &Path) -> FileResult<Capture> {
             _ => {}
         }
     }
-    if names.is_empty() {
+    if names.is_empty() && reals.is_empty() {
         return Err("the file declares no wires".into());
     }
     if names.len() > 4096 {
@@ -97,6 +108,8 @@ pub fn read(path: &Path) -> FileResult<Capture> {
     };
 
     let mut builder = EdgeBuilder::new(names);
+    // Each real variable's changes: the sample, and its value from there on.
+    let mut changes: Vec<Vec<(u64, f32)>> = vec![Vec::new(); reals.len()];
     let mut sample = 0u64;
     let find = |id: &str| {
         ids.iter()
@@ -122,8 +135,13 @@ pub fn read(path: &Path) -> FileResult<Capture> {
                     builder.set(var.first + bit, sample, value);
                 }
             }
-        } else if word.starts_with(['r', 'R']) {
+        } else if let Some(value) = word.strip_prefix(['r', 'R']) {
+            let Some(id) = body.get(index) else { break };
             index += 1;
+            if let Some(place) = reals.iter().position(|(known, _)| known == id) {
+                let value: f32 = value.parse().unwrap_or(f32::NAN);
+                changes[place].push((sample, value));
+            }
         } else if let Some(value @ ('0' | '1' | 'x' | 'X' | 'z' | 'Z')) = word.chars().next() {
             if let Some(var) = find(&word[1..]) {
                 builder.set(var.first, sample, value == '1');
@@ -135,7 +153,23 @@ pub fn read(path: &Path) -> FileResult<Capture> {
             index += 1;
         }
     }
-    Ok(builder.finish(sample_rate, sample + 1))
+    let samples = sample + 1;
+    let mut capture = builder.finish(sample_rate, samples);
+    if !reals.is_empty() && samples > MOST_ANALOG_SAMPLES {
+        return Err(format!(
+            "its real variables would take {samples} samples each: sigNIMA makes up to {MOST_ANALOG_SAMPLES}"
+        ));
+    }
+    for ((_, name), changed) in reals.into_iter().zip(changes) {
+        // Each value holds until the next change; before the first there is none.
+        let mut values = vec![f32::NAN; samples as usize];
+        for (place, &(from, value)) in changed.iter().enumerate() {
+            let to = changed.get(place + 1).map_or(samples, |next| next.0);
+            values[from as usize..to as usize].fill(value);
+        }
+        capture.analog.push(Analog::new(name, "", values));
+    }
+    Ok(capture)
 }
 
 fn gcd(a: u64, b: u64) -> u64 {
@@ -187,9 +221,8 @@ pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
     )
     .map_err(failed)?;
     writeln!(out, "$timescale 1 ps $end\n$scope module sigNIMA $end").map_err(failed)?;
-    for (index, name) in names.iter().enumerate() {
-        let name: String = name
-            .chars()
+    let word = |name: &str| -> String {
+        name.chars()
             .map(|character| {
                 if character.is_whitespace() {
                     '_'
@@ -197,16 +230,51 @@ pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
                     character
                 }
             })
-            .collect();
-        writeln!(out, "$var wire 1 {} {name} $end", wire_id(index)).map_err(failed)?;
+            .collect()
+    };
+    let wires = capture.channels.len();
+    for (index, name) in names.iter().enumerate().take(wires) {
+        writeln!(out, "$var wire 1 {} {} $end", wire_id(index), word(name)).map_err(failed)?;
+    }
+    for (index, channel) in capture.analog.iter().enumerate() {
+        writeln!(
+            out,
+            "$var real 64 {} {} $end",
+            wire_id(wires + index),
+            word(&channel.name)
+        )
+        .map_err(failed)?;
     }
     writeln!(out, "$upscope $end\n$enddefinitions $end").map_err(failed)?;
 
     let picoseconds =
         |sample: u64| (sample as f64 * 1e12 / capture.sample_rate as f64).round() as u64;
     let mut next: Vec<usize> = vec![0; capture.channels.len()];
-    for at in change_points(&capture.channels) {
+    let mut points = change_points(&capture.channels);
+    if !capture.analog.is_empty() {
+        // An analog channel changes wherever its value is not the one before.
+        points.push(0);
+        for channel in &capture.analog {
+            for (place, pair) in channel.values.windows(2).enumerate() {
+                if pair[0].to_bits() != pair[1].to_bits() {
+                    points.push(place as u64 + 1);
+                }
+            }
+        }
+        points.sort_unstable();
+        points.dedup();
+    }
+    for at in points {
         writeln!(out, "#{}", picoseconds(at)).map_err(failed)?;
+        for (index, channel) in capture.analog.iter().enumerate() {
+            let place = at as usize;
+            let changed = place == 0
+                || channel.values.get(place).map(|value| value.to_bits())
+                    != channel.values.get(place - 1).map(|value| value.to_bits());
+            if let Some(value) = channel.value_at(at).filter(|_| changed) {
+                writeln!(out, "r{value} {}", wire_id(wires + index)).map_err(failed)?;
+            }
+        }
         for (index, channel) in capture.channels.iter().enumerate() {
             let changed = channel.edges.get(next[index]) == Some(&at);
             if at == 0 || changed {
@@ -252,6 +320,33 @@ mod tests {
         assert_eq!(capture.channels[0].edges, [1, 2, 3]);
         assert_eq!(capture.channels[1].edges, [3]);
         assert_eq!(capture.channels[2].edges, [1, 3]);
+    }
+
+    #[test]
+    fn real_variables_are_analog_channels() {
+        let dir = TempDir::new("vcd-real");
+        let path = dir.file("real.vcd");
+        fs::write(
+            &path,
+            "$timescale 1us $end\n$var wire 1 ! en $end\n$var real 64 % vout $end\n$enddefinitions $end\n\
+             #0\n0!\nr0 %\n#2\n1!\nr1.5 %\n#5\nr3.3 %\n#6\n0!\n",
+        )
+        .unwrap();
+        let capture = read(&path).unwrap();
+        assert_eq!(capture.channels.len(), 1);
+        assert_eq!(capture.analog.len(), 1);
+        assert_eq!(capture.analog[0].name, "vout");
+        assert_eq!(
+            capture.analog[0].values,
+            [0.0, 0.0, 1.5, 1.5, 1.5, 3.3, 3.3]
+        );
+
+        // Written and read again: the same values, held from change to change.
+        let again = dir.file("again.vcd");
+        write(&capture, &["en"], &again).unwrap();
+        let back = read(&again).unwrap();
+        assert_eq!(back.analog[0].values, capture.analog[0].values);
+        assert_eq!(back.channels[0].edges, capture.channels[0].edges);
     }
 
     #[test]

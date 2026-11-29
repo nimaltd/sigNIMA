@@ -22,8 +22,8 @@ pub fn open(path: &Path) -> FileResult<Capture> {
             "sigNIMA reads .sr, .vcd and .csv files, not .{other} ones"
         )),
     }?;
-    if capture.channels.is_empty() {
-        return Err("the file has no digital channels".into());
+    if capture.channels.is_empty() && capture.analog.is_empty() {
+        return Err("the file has no channels".into());
     }
     Ok(capture)
 }

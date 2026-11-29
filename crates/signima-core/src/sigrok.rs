@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use crate::capture::{Capture, EdgeBuilder};
 use crate::files::parse_rate;
 use crate::fx2::Progress;
-use crate::trigger::{Trigger, Waiting};
+use crate::trigger::{Level, Trigger, Waiting, When};
 
 /// How long a scan or a look at a device may take: some drivers wait on their hardware.
 const ASK_TIMEOUT: Duration = Duration::from_secs(20);
@@ -34,6 +34,8 @@ pub struct Device {
     pub name: String,
     /// Its logic channels, by their names, in their order.
     pub channels: Vec<String>,
+    /// Its analog channels, by their names: its other channels.
+    pub analog: Vec<String>,
     /// The sample rates it takes, slowest first.
     pub rates: Vec<u64>,
 }
@@ -260,6 +262,7 @@ pub fn scan(cli: &Path) -> Result<Vec<Device>, String> {
             Err(_) => (None, Vec::new()),
         };
         // With no group of logic channels named, the ones named D0, D1 and on are logic, or else all.
+        let all = channels.clone();
         let channels = logic.unwrap_or_else(|| {
             let named: Vec<String> = channels
                 .iter()
@@ -271,6 +274,10 @@ pub fn scan(cli: &Path) -> Result<Vec<Device>, String> {
                 .collect();
             if named.is_empty() { channels } else { named }
         });
+        let analog: Vec<String> = all
+            .into_iter()
+            .filter(|name| !channels.contains(name))
+            .collect();
         if channels.is_empty() || rates.is_empty() {
             continue;
         }
@@ -278,6 +285,7 @@ pub fn scan(cli: &Path) -> Result<Vec<Device>, String> {
             spec,
             name,
             channels,
+            analog,
             rates,
         });
     }
@@ -293,6 +301,9 @@ pub struct Setup {
     pub samples: u64,
     /// The logic channels, by their names: bit n of a sample is the nth of them.
     pub channels: Vec<String>,
+    /// The analog channels to take too, by their names. With any, sigrok-cli
+    /// writes a session file, read once it is done, rather than samples as they come.
+    pub analog: Vec<String>,
     /// When the capture starts, found in the samples as they come, as for an FX2 board.
     pub trigger: Option<Trigger>,
 }
@@ -324,6 +335,195 @@ impl Setup {
     pub fn unit(&self) -> usize {
         self.channels.len().div_ceil(8).max(1)
     }
+
+    /// The analog level its trigger waits for, which sigNIMA looks for itself.
+    fn level(&self) -> Option<Level> {
+        self.trigger
+            .as_ref()
+            .and_then(|trigger| trigger.analog)
+            .filter(|level| level.channel < self.analog.len())
+    }
+
+    /// What `sigrok-cli` is run with to take analog channels too: into a session
+    /// file, with sigrok's own trigger, as `D0=r,D3=1`. With an analog level in
+    /// the trigger, which sigrok's soft trigger does not take, it takes twice the
+    /// length and no trigger: sigNIMA looks for it in what comes.
+    pub fn file_args(&self, file: &Path) -> Vec<String> {
+        let ours = self.level().is_some();
+        let mut args = vec![
+            "-d".to_string(),
+            self.device.clone(),
+            "--config".into(),
+            format!("samplerate={}", self.rate),
+            "--channels".into(),
+            self.channels
+                .iter()
+                .chain(&self.analog)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(","),
+            "--samples".into(),
+            (if ours { self.samples * 2 } else { self.samples }).to_string(),
+        ];
+        if let Some(trigger) = self
+            .trigger
+            .as_ref()
+            .filter(|trigger| !ours && !trigger.is_empty())
+        {
+            let said: Vec<String> = trigger
+                .conditions
+                .iter()
+                .filter_map(|condition| {
+                    let name = self.channels.get(condition.channel)?;
+                    let letter = match condition.when {
+                        When::Rise => "r",
+                        When::Fall => "f",
+                        When::Edge => "e",
+                        When::High => "1",
+                        When::Low => "0",
+                    };
+                    Some(format!("{name}={letter}"))
+                })
+                .collect();
+            args.push("--triggers".into());
+            args.push(said.join(","));
+        }
+        args.push("-o".into());
+        args.push(file.display().to_string());
+        args
+    }
+}
+
+/// Captures through `sigrok-cli` with analog channels: it writes a session
+/// file, which is read once it is done. Nothing shows while it runs, and it
+/// takes a length: stopped, a file half written is no file.
+///
+/// With an analog level in the trigger, each run takes twice the length, and
+/// the level is looked for where a tenth of the length comes before it and the
+/// rest after: runs go on until it is found, as a scope waits for its trigger.
+/// What comes while sigrok-cli starts again is not seen.
+fn capture_to_file(
+    cli: &Path,
+    setup: &Setup,
+    stop: &Arc<AtomicBool>,
+    progress: &dyn Fn(&Progress),
+) -> Result<(Capture, Progress), String> {
+    if setup.samples == 0 {
+        return Err("with analog channels, a capture through sigrok-cli needs a length: their samples come at its end".into());
+    }
+    let started = Instant::now();
+    let level = setup.level();
+    let before = setup.samples / 10;
+    let mut now = Progress::default();
+    let mut runs = 0u64;
+    // The last run, with the trigger not in it, kept for a stop.
+    let mut last: Option<Capture> = None;
+    loop {
+        now.state = match (level, runs) {
+            (None, _) => "Capturing: with analog channels, the samples come at the end".into(),
+            (Some(_), 0) => "Waiting for the trigger".into(),
+            (Some(_), runs) => format!(
+                "Waiting for the trigger: not in {runs} run{}",
+                if runs == 1 { "" } else { "s" }
+            ),
+        };
+        let run = run_to_file(cli, setup, stop, &mut || {
+            now.seconds = started.elapsed().as_secs_f64();
+            progress(&now);
+        })?;
+        let Some(mut capture) = run else {
+            return match last {
+                Some(capture) => Ok(done(
+                    capture,
+                    now,
+                    started,
+                    "Stopped before the trigger came: the last run is kept",
+                )),
+                None => Err(
+                    "stopped: with analog channels, what came is only had at the end".to_string(),
+                ),
+            };
+        };
+        // sigrok-cli names the rate in the file; the one asked for is what was taken.
+        if capture.sample_rate == 0 {
+            capture.sample_rate = setup.rate;
+        }
+        let (Some(_), Some(trigger)) = (level, setup.trigger.as_ref()) else {
+            return Ok(done(capture, now, started, "Done"));
+        };
+        let after = setup.samples - before;
+        let to = capture.samples.saturating_sub(after) + 1;
+        if let Some(at) = trigger.find_in(&capture, before, to) {
+            let from = at - before;
+            return Ok(done(
+                capture.part(from, from + setup.samples),
+                now,
+                started,
+                "Done",
+            ));
+        }
+        runs += 1;
+        last = Some(capture.part(0, setup.samples));
+    }
+}
+
+/// A capture through sigrok-cli done: what it came to, told.
+fn done(capture: Capture, mut now: Progress, started: Instant, state: &str) -> (Capture, Progress) {
+    now.samples = capture.samples;
+    now.edges = capture
+        .channels
+        .iter()
+        .map(|channel| channel.edges.len() as u64)
+        .sum();
+    now.seconds = started.elapsed().as_secs_f64();
+    now.state = state.into();
+    (capture, now)
+}
+
+/// Runs `sigrok-cli` once into a session file and reads it: None when stopped
+/// before it was done. `tick` is called every so often while it runs.
+fn run_to_file(
+    cli: &Path,
+    setup: &Setup,
+    stop: &Arc<AtomicBool>,
+    tick: &mut dyn FnMut(),
+) -> Result<Option<Capture>, String> {
+    let file = std::env::temp_dir().join(format!(
+        "signima-sigrok-{}-{}.sr",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |time| time.as_nanos())
+    ));
+    let mut child = command(cli)
+        .args(setup.file_args(&file))
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("could not run {}: {error}", cli.display()))?;
+    let errors = read_all(child.stderr.take());
+    let status = loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            break Some(status);
+        }
+        if stop.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        tick();
+        std::thread::sleep(Duration::from_millis(250));
+    };
+    let said = errors.join().unwrap_or_default();
+    let read = match status {
+        None => Ok(None),
+        Some(status) if !status.success() => {
+            Err(last_lines(&said).unwrap_or_else(|| "sigrok-cli stopped early".into()))
+        }
+        Some(_) => crate::files::open(&file).map(Some),
+    };
+    let _ = std::fs::remove_file(&file);
+    read
 }
 
 /// Captures through `sigrok-cli`, its samples turned into edges as they come.
@@ -337,6 +537,9 @@ pub fn capture(
 ) -> Result<(Capture, Progress), String> {
     if setup.channels.is_empty() {
         return Err("this device has no logic channels".into());
+    }
+    if !setup.analog.is_empty() {
+        return capture_to_file(cli, setup, stop, progress);
     }
     let mut child = command(cli)
         .args(setup.args())
@@ -563,6 +766,7 @@ Supported configuration options across all channel groups:
             rate: 1_000_000,
             samples: 1000,
             channels: (0..8).map(|index| format!("D{index}")).collect(),
+            analog: Vec::new(),
             trigger: None,
         };
         assert_eq!(
@@ -590,6 +794,93 @@ Supported configuration options across all channel groups:
         assert!(triggered.args().ends_with(&["--continuous".to_string()]));
     }
 
+    #[test]
+    fn with_analog_channels_it_writes_a_session_file_with_sigrok_s_own_trigger() {
+        let setup = Setup {
+            device: "demo".into(),
+            rate: 1_000_000,
+            samples: 1000,
+            channels: vec!["D0".into(), "D1".into()],
+            analog: vec!["A0".into(), "A1".into()],
+            trigger: Some(Trigger {
+                conditions: vec![
+                    crate::trigger::Condition {
+                        channel: 0,
+                        when: When::Rise,
+                    },
+                    crate::trigger::Condition {
+                        channel: 1,
+                        when: When::High,
+                    },
+                ],
+                analog: None,
+            }),
+        };
+        assert_eq!(
+            setup.file_args(Path::new("out.sr")).join(" "),
+            "-d demo --config samplerate=1000000 --channels D0,D1,A0,A1 --samples 1000 --triggers D0=r,D1=1 -o out.sr"
+        );
+        // With an analog level, sigNIMA looks for the whole trigger in twice the length.
+        let mut level = setup.clone();
+        level.trigger.as_mut().unwrap().analog = Some(Level {
+            channel: 1,
+            when: When::Rise,
+            level: 1.5,
+        });
+        assert_eq!(
+            level.file_args(Path::new("out.sr")).join(" "),
+            "-d demo --config samplerate=1000000 --channels D0,D1,A0,A1 --samples 2000 -o out.sr"
+        );
+    }
+
+    /// The demo device through a real sigrok-cli, where one is: its analog
+    /// channels come in the file it writes. Run with `SIGROK_CLI` set.
+    #[test]
+    fn the_demo_device_s_analog_channels_come_through_a_file() {
+        let Some(cli) = std::env::var_os("SIGROK_CLI").map(PathBuf::from) else {
+            return;
+        };
+        let setup = Setup {
+            device: "demo".into(),
+            rate: 1_000_000,
+            samples: 1000,
+            channels: vec!["D0".into()],
+            analog: vec!["A1".into()],
+            trigger: None,
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let (capture, progress) = capture(&cli, &setup, &stop, &|_| {}, None).unwrap();
+        assert_eq!(progress.state, "Done");
+        assert_eq!(capture.channels.len(), 1);
+        assert_eq!(capture.analog[0].name, "A1");
+        assert_eq!(capture.analog[0].values.len(), 1000);
+        // Its sine swings from -10 V to 10 V.
+        let (low, high) = capture.analog[0].bounds().unwrap();
+        assert!(low < -9.0 && high > 9.0, "{low} {high}");
+        // Waiting for it to rise through 5 V: a tenth of the capture before.
+        let level = Setup {
+            trigger: Some(Trigger {
+                conditions: Vec::new(),
+                analog: Some(Level {
+                    channel: 0,
+                    when: When::Rise,
+                    level: 5.0,
+                }),
+            }),
+            ..setup
+        };
+        let (waited, progress) = super::capture(&cli, &level, &stop, &|_| {}, None).unwrap();
+        assert_eq!(progress.state, "Done");
+        assert_eq!(waited.samples, 1000);
+        let values = &waited.analog[0].values;
+        assert!(
+            values[99] <= 5.0 && values[100] > 5.0,
+            "{} {}",
+            values[99],
+            values[100]
+        );
+    }
+
     /// Hands out its bytes a few at a time, cutting samples in two.
     struct Trickle(Vec<u8>, usize);
 
@@ -615,6 +906,7 @@ Supported configuration options across all channel groups:
             rate: 1000,
             samples: 100,
             channels: (0..16).map(|index| format!("D{index}")).collect(),
+            analog: Vec::new(),
             trigger: None,
         };
         let mut builder = EdgeBuilder::new(setup.channels.clone());

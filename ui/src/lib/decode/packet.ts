@@ -53,6 +53,8 @@ export type Description = {
   on: string;
   /** For SPI: which line's bytes. */
   line?: "mosi" | "miso";
+  /** "device" for a chip's or a device's packets; a protocol's otherwise. */
+  group?: "device";
   /** For CAN: the frames whose data is a packet, by ID; all when not given. */
   ids?: number[];
   /** A pause this long ends a packet: in characters of the bytes underneath, or in seconds. */
@@ -273,6 +275,7 @@ export function describe(text: string, file: string): Description {
     description: typeof data.description === "string" ? data.description : "",
     on: data.on.toLowerCase(),
     line: data.line === "miso" ? "miso" : data.on.toLowerCase() === "spi" ? "mosi" : undefined,
+    group: data.group === "device" ? "device" : undefined,
     gap,
     end: data.end === undefined ? undefined : bytesOf(data.end, "end"),
     ids: data.ids === undefined ? undefined : idsOf(data.ids),
@@ -459,6 +462,7 @@ export function packetDecoder(description: Description): Decoder {
     name: description.name,
     description: description.description || `Packets on ${description.on}, from a description`,
     on: description.on,
+    group: description.group,
     rows: { packets: "Packets", fields: "Fields", errors: "Errors" },
     decode(s: Session) {
       for (const run of runsOf(description, s)) {

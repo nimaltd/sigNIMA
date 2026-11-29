@@ -15,6 +15,8 @@ export type Protocol = {
   /** The lowest sigNIMA it works with. */
   signima: string;
   on?: string;
+  /** "device" for a chip or a device; a protocol otherwise. */
+  group?: "device";
   file: string;
   size?: number;
   sha256: string;
@@ -52,6 +54,19 @@ export function readIndex(data: unknown): Protocol[] {
       versionOf(String(item.version)) !== null &&
       versionOf(String(item.signima)) !== null,
   );
+}
+
+/** The groups decoders are listed in, in this order. */
+export const GROUPS = ["Protocols", "Devices", "Components on a bus"] as const;
+export type Group = (typeof GROUPS)[number];
+
+/**
+ * Where a decoder is listed: a protocol, such as UART or SPI; a device with signals of its own, such as a DHT22;
+ * or a component read on top of a protocol, such as an ADS1299 on SPI. A file says `group: "device"` for the last two.
+ */
+export function groupOf(item: { group?: string; on?: string }): Group {
+  if (item.group !== "device") return "Protocols";
+  return item.on ? "Components on a bus" : "Devices";
 }
 
 /** Where a protocol stands. */

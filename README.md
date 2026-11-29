@@ -35,11 +35,16 @@ How to use it is in the [help](https://nimaltd.github.io/signima/help/), and wha
 
 - **Capture** from the logic analyzers people have, with the firmware they already use:
   FX2 boards (the 24 MHz clones and the old Saleae Logic) with sigrok's fx2lafw, which
-  ships with sigNIMA; SUMP analyzers over a serial port; and every analyzer sigrok
-  supports, through `sigrok-cli` when it is installed. A capture is drawn as it comes.
-- **Triggers:** each channel's edge or level, all at once; FX2 boards and sigrok-cli
-  wait for it in software, a SUMP analyzer in its own hardware. **Again** runs again
-  and again, keeping the last 20 runs, and can stop where a decoder finds a text.
+  ships with sigNIMA; SUMP analyzers over a serial port; the Raspberry Pi Pico and Pico
+  2 with gusmanb's LogicAnalyzer firmware; and every analyzer sigrok supports, through
+  `sigrok-cli` when it is installed. A capture is drawn as it comes.
+- **Triggers:** each channel's edge or level, all at once, and an analog channel
+  crossing a level; FX2 boards and sigrok-cli wait for it in software, a SUMP analyzer
+  and a Pico in their own hardware. **Again** runs again and again, keeping the last 20
+  runs, and can stop where a decoder finds a text.
+- **Analog channels** beside the digital ones, from files and sigrok-cli's devices:
+  drawn as a scope draws them, measured between the cursors, and made digital at a
+  level for the decoders.
 - **Open and save** sigrok's `.sr`, VCD and CSV: PulseView opens what sigNIMA saves.
 - **Waveforms** from the whole capture down to single samples, quick on a billion:
   cursors, the time and frequency between them, each pulse's width, period and duty

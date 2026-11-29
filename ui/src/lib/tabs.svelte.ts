@@ -28,8 +28,13 @@ export type TabSetup = {
   tall?: number[];
   names?: Record<string, string>;
   follow?: number;
+  analog?: boolean;
+  thresholds?: Record<string, Threshold>;
   decoders?: DecoderUse[];
 };
+
+/** Where an analog channel is made digital: the same fields as `Threshold` in workspace.rs. */
+export type Threshold = { level: number; hysteresis: number };
 
 /** What the UI saves of `Workspace` in workspace.rs; the window's place comes from the window. */
 type Workspace = {
@@ -86,6 +91,10 @@ export class Tab {
   names: Record<string, string> = $state({});
   /** While a capture runs, the seconds of the newest samples the view shows; 0 for the whole capture. */
   follow = $state(0);
+  /** Analog channels made digital, by name. */
+  thresholds: Record<string, Threshold> = $state({});
+  /** Whether a sigrok-cli device's analog channels are taken too. */
+  analog = $state(false);
   /** Each channel of the capture in front as it is shown: "D1 UART TX". */
   readonly labels: string[] = $derived(
     (this.capture?.info?.channels ?? []).map((name, index) => channelLabel(name, index, this.names[name])),
@@ -106,10 +115,13 @@ export class Tab {
     this.tall = [...(setup.tall ?? [])];
     this.names = { ...(setup.names ?? {}) };
     this.follow = setup.follow ?? 0;
+    this.thresholds = { ...(setup.thresholds ?? {}) };
+    this.analog = setup.analog ?? false;
     this.decoding = new Decoding(setup.decoders ?? []);
     if (setup.kind === "file" && this.path) {
       this.capture = new CaptureState(this.path);
-      void this.capture.load();
+      const capture = this.capture;
+      void capture.load().then(() => this.applyThresholds(capture));
     }
     if (setup.kind === "device") {
       onReport(this.id, (report) => {
@@ -131,7 +143,9 @@ export class Tab {
           const last = this.runs.at(-1);
           if (last?.info?.id === report.info.id) last.finish(report.info);
           else this.keep(CaptureState.fromInfo(report.info, this.name));
-          void this.afterRun();
+          // The decoders, and running again, read the digital channels made of analog ones.
+          const done = this.runs.at(-1);
+          void (done ? this.applyThresholds(done) : Promise.resolve()).then(() => this.afterRun());
         } else {
           // The run failed, and its live capture went with it.
           const last = this.runs.at(-1);
@@ -178,6 +192,23 @@ export class Tab {
     this.capture = capture;
   }
 
+  /** Makes, in a capture that just came, the digital channels this tab makes of its analog ones. */
+  async applyThresholds(capture: CaptureState): Promise<void> {
+    for (const [name, { level, hysteresis }] of Object.entries(this.thresholds)) {
+      const index = capture.info?.analog.findIndex((analog) => analog.name === name) ?? -1;
+      if (index >= 0) await capture.threshold(index, level, hysteresis);
+    }
+  }
+
+  /** Makes an analog channel digital at a level, in the capture in front and those to come; null stops making it. */
+  async setThreshold(name: string, threshold: Threshold | null): Promise<void> {
+    const { [name]: _, ...rest } = this.thresholds;
+    this.thresholds = threshold ? { ...rest, [name]: threshold } : rest;
+    changed();
+    const index = this.capture?.info?.analog.findIndex((analog) => analog.name === name) ?? -1;
+    if (threshold && this.capture && index >= 0) await this.capture.threshold(index, threshold.level, threshold.hysteresis);
+  }
+
   /** Shows one of the runs kept. */
   showRun(index: number): void {
     const capture = this.runs[index];
@@ -221,16 +252,19 @@ export class Tab {
     this.run.problem = "";
     this.run.note = "";
     this.run.progress = null;
+    // A sigrok-cli device's analog channels, when they are taken too: the trigger's analog level is for them.
+    const analog = this.analog && found?.analog?.length ? found.analog : null;
     try {
       await invoke("capture_start", {
         tab: this.id,
         device: this.device,
         rate: this.sampleRate,
         samples: this.samples,
-        channels: found?.wide ? 16 : 8,
+        channels: found?.kind === "pico" ? this.channels.length || 24 : found?.wide ? 16 : 8,
         baud: this.baud || 115200,
-        trigger: triggerOf(this.trigger),
+        trigger: triggerOf(this.trigger, analog !== null),
         names: found?.channels ?? null,
+        analog,
       });
     } catch (error) {
       this.run.running = false;
@@ -262,6 +296,8 @@ export class Tab {
       tall: [...this.tall],
       names: { ...this.names },
       follow: this.follow,
+      thresholds: { ...this.thresholds },
+      analog: this.analog,
       decoders: $state.snapshot(this.decoding.uses).map((use) => ({
         id: use.id,
         channels: use.channels,

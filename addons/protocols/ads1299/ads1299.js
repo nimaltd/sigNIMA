@@ -98,6 +98,7 @@ export default {
   signima: "0.0.1",
   description: "TI ADS1299 EEG front end on SPI: commands, registers, and each channel in µV",
   on: "spi",
+  group: "device",
   options: {
     channels: { name: "Channels", default: "auto", values: ["auto", "4", "6", "8"] },
     gain: { name: "Gain (auto: from CHnSET)", default: "auto", values: ["auto", "1", "2", "4", "6", "8", "12", "24"] },

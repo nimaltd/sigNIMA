@@ -3,9 +3,11 @@
 //! The devices, capture files, sample data, config and decoders' data live
 //! here, apart from the window, so they can be tested on their own.
 
+pub mod analog;
 pub mod capture;
 pub mod files;
 pub mod fx2;
+pub mod pico;
 pub mod settings;
 pub mod sigrok;
 pub mod sump;

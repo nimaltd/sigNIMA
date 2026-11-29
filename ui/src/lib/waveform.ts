@@ -101,6 +101,20 @@ export function channelLabel(name: string, index: number, given = ""): string {
   return own ? `${number} ${own}` : number;
 }
 
+/**
+ * An analog value in its unit, with the prefix that reads best: "3.3 V", "-12.5 mV", "250 µV". A value with no
+ * unit has no prefix: "1234.5".
+ */
+export function formatValue(value: number, unit: string): string {
+  if (!Number.isFinite(value)) return "-";
+  // Less than a nano is what is left of adding floats up, such as the mean of a sine: zero.
+  if (Math.abs(value) < 1e-9) value = 0;
+  if (!unit) return String(Number(value.toPrecision(5)));
+  const size = Math.abs(value);
+  const [scale, prefix] = size === 0 || size >= 1 ? [1, ""] : size >= 1e-3 ? [1e3, "m"] : size >= 1e-6 ? [1e6, "µ"] : [1e9, "n"];
+  return `${short(value * scale)} ${prefix}${unit}`;
+}
+
 /** A count with thousands marked: "100,000,000". */
 export function formatCount(count: number): string {
   return Math.round(count).toLocaleString("en-US");

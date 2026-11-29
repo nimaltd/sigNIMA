@@ -10,6 +10,37 @@ export type CaptureInfo = {
   samples: number;
   channels: string[];
   edges: number;
+  /** The analog channels, after the digital ones. */
+  analog: AnalogInfo[];
+};
+
+/** The same fields as `AnalogInfo` in src-tauri's captures.rs. */
+export type AnalogInfo = {
+  name: string;
+  /** Such as "V"; empty when not known. */
+  unit: string;
+  /** The lowest and highest it goes, for its scale; null with no value at all. */
+  low: number | null;
+  high: number | null;
+};
+
+/** The same fields as `AnalogView` in signima-core's analog.rs. */
+export type AnalogView = {
+  /** The sample `values` starts at. */
+  first: number;
+  /** Each sample from `first`, close in; null where there is no value. */
+  values?: (number | null)[];
+  /** Far out, the lowest and highest each pixel holds, two numbers a pixel. */
+  ranges?: (number | null)[];
+};
+
+/** The same fields as `Stats` in signima-core's analog.rs; the period in samples. */
+export type AnalogStats = {
+  min: number;
+  max: number;
+  mean: number;
+  rms: number;
+  period: number | null;
 };
 
 /** The same fields as `ChannelView` in signima-core's capture.rs. */
@@ -160,6 +191,39 @@ export class CaptureState {
   view(pixels: number): Promise<ChannelView[]> {
     if (!this.info) return Promise.resolve([]);
     return invoke<ChannelView[]>("capture_view", { id: this.info.id, from: this.from, to: this.to, pixels });
+  }
+
+  /** What each analog channel shows in view, `pixels` wide. */
+  analogView(pixels: number): Promise<AnalogView[]> {
+    if (!this.info || this.info.analog.length === 0) return Promise.resolve([]);
+    return invoke<AnalogView[]>("capture_analog_view", { id: this.info.id, from: this.from, to: this.to, pixels });
+  }
+
+  /** An analog channel's value at a sample, when it has one. */
+  analogValue(channel: number, at: number): Promise<number | null> {
+    if (!this.info) return Promise.resolve(null);
+    return invoke<number | null>("capture_analog_value", { id: this.info.id, channel, at: Math.max(0, Math.round(at)) });
+  }
+
+  /** What an analog channel did from one sample to another. */
+  analogStats(channel: number, from: number, to: number): Promise<AnalogStats | null> {
+    if (!this.info) return Promise.resolve(null);
+    return invoke<AnalogStats | null>("capture_analog_stats", {
+      id: this.info.id,
+      channel,
+      from: Math.max(0, Math.round(Math.min(from, to))),
+      to: Math.max(0, Math.round(Math.max(from, to))),
+    });
+  }
+
+  /**
+   * Makes a digital channel of an analog one, at `level` with `hysteresis` to spare, after the digital channels or
+   * in place of one made of it before: decoders read it as they read any other.
+   */
+  async threshold(channel: number, level: number, hysteresis: number): Promise<void> {
+    if (!this.info) return;
+    this.info = await invoke<CaptureInfo>("capture_threshold", { id: this.info.id, channel, level, hysteresis });
+    this.edgeCache.clear();
   }
 
   measure(channel: number, at: number): Promise<Measure | null> {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import type { ChannelView, Measure } from "./capture.svelte";
+  import type { AnalogStats, AnalogView, ChannelView, Measure } from "./capture.svelte";
   import { settings, unzoomed } from "./settings.svelte";
   import { catalog } from "./decode/catalog.svelte";
   import DecodedList from "./decode/DecodedList.svelte";
@@ -15,6 +15,7 @@
     formatFrequency,
     formatTick,
     formatTime,
+    formatValue,
     laneBoxes,
     tickStep,
     ticks,
@@ -48,7 +49,8 @@
   const GUTTER = $derived.by(() => {
     const font = unzoomed(settings.font_size);
     const longest = (names: string[]) => Math.max(0, ...names.map((name) => name.length));
-    const wanted = Math.max(longest(tab.labels) * font * 0.62, longest(lanes.map((lane) => lane.label)) * font * 0.85 * 0.56);
+    const names = [...tab.labels, ...(capture.info?.analog.map((analog) => analog.name) ?? [])];
+    const wanted = Math.max(longest(names) * font * 0.62, longest(lanes.map((lane) => lane.label)) * font * 0.85 * 0.56);
     return Math.min(260, Math.max(128, Math.ceil(30 + wanted)));
   });
   const RULER = 26;
@@ -73,8 +75,25 @@
       heights.push(size);
       y += size;
     });
-    return { tops, heights, end: y };
+    // An analog channel's row, after the digital ones, three rows high.
+    const analogTops: number[] = [];
+    for (const _ of capture.info?.analog ?? []) {
+      analogTops.push(y);
+      y += rowHeight * 3;
+    }
+    return { tops, heights, analogTops, analogHeight: rowHeight * 3, end: y };
   });
+
+  /** The analog channel whose row is at `y` on the canvas, rows scrolled as they are, or -1 for none. */
+  function analogAt(y: number): number {
+    if (y < RULER) return -1;
+    const at = y + scrollY;
+    return layout.analogTops.findIndex((top) => at >= top && at < top + layout.analogHeight);
+  }
+
+  /** The analog channels' colors, as scopes have them: yellow, cyan, magenta, green. */
+  const ANALOG_COLORS = ["#facc15", "#22d3ee", "#f472b6", "#a3e635", "#fb923c"];
+  const ANALOG_COLORS_LIGHT = ["#ca8a04", "#0891b2", "#db2777", "#65a30d", "#ea580c"];
 
   /** The channel whose row is at `y` on the canvas, rows scrolled as they are, or -1 for none. */
   function channelAt(y: number): number {
@@ -112,6 +131,9 @@
 
   /** What Rust last drew from, and for which range. */
   let views: ChannelView[] = [];
+  /** What Rust last drew of the analog channels, and for which range. */
+  let analogViews: AnalogView[] = [];
+  let analogDrawn = { from: 0, to: 1 };
   let drawn = { from: 0, to: 1 };
   let fetching = false;
   let fetchAgain = false;
@@ -136,8 +158,11 @@
     fetching = true;
     const range = { from: capture.from, to: capture.to };
     try {
-      views = await capture.view(Math.round(traceWidth));
+      const [digital, analog] = await Promise.all([capture.view(Math.round(traceWidth)), capture.analogView(Math.round(traceWidth))]);
+      views = digital;
       drawn = range;
+      analogViews = analog;
+      analogDrawn = range;
       scheduleDraw();
     } catch (error) {
       capture.problem = String(error);
@@ -331,6 +356,120 @@
       ctx.restore();
     });
 
+    // The analog channels: a line through the samples close in, the lowest to the highest a pixel holds far out.
+    const tints = theme === "light" ? ANALOG_COLORS_LIGHT : ANALOG_COLORS;
+    info.analog.forEach((meta, index) => {
+      const top = layout.analogTops[index] - scroll;
+      const rows = layout.analogHeight;
+      if (top > height || top + rows < RULER) return;
+      const tint = tints[index % tints.length];
+      if (analogHover?.channel === index) {
+        ctx.fillStyle = color("--hover");
+        ctx.fillRect(0, top, width, rows);
+      }
+      ctx.strokeStyle = color("--border");
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, top + rows + 0.5);
+      ctx.lineTo(width, top + rows + 0.5);
+      ctx.stroke();
+      ctx.fillStyle = tint;
+      ctx.fillRect(8, top + rows / 2 - 10, 4, 20);
+      ctx.fillStyle = color("--text");
+      ctx.font = `${Math.round(font)}px ${color("--font-mono")}`;
+      ctx.fillText(fitted(ctx, meta.name, GUTTER - 24), 18, top + rows / 2);
+
+      // Its scale: from a little under its lowest to a little over its highest.
+      const low = meta.low ?? -1;
+      const high = meta.high ?? 1;
+      const swing = high - low || Math.abs(high) || 1;
+      const bottom = low - swing * 0.08;
+      const range = swing * 1.16;
+      const y = (value: number) => top + rows - 3 - ((value - bottom) / range) * (rows - 6);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(GUTTER, top, trace, rows);
+      ctx.clip();
+      // Its highest, its lowest and zero, where zero is between them: dashed lines under the signal.
+      const marks = [high, low, ...(low < 0 && high > 0 ? [0] : [])];
+      ctx.strokeStyle = color("--border");
+      ctx.setLineDash([2, 4]);
+      for (const mark of marks) {
+        const at = Math.round(y(mark)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(GUTTER, at);
+        ctx.lineTo(GUTTER + trace, at);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      const view = analogViews[index];
+      ctx.strokeStyle = tint;
+      ctx.fillStyle = tint;
+      ctx.lineWidth = 1.5;
+      if (view?.values) {
+        const values = view.values;
+        const pixelsPerSample = trace / span;
+        ctx.beginPath();
+        let drawing = false;
+        for (let place = 0; place < values.length; place++) {
+          const value = values[place];
+          if (value === null) {
+            drawing = false;
+            continue;
+          }
+          const x = xOf(view.first + place);
+          if (drawing) ctx.lineTo(x, y(value));
+          else ctx.moveTo(x, y(value));
+          drawing = true;
+        }
+        ctx.stroke();
+        // Close enough to tell the samples apart: a dot each.
+        if (pixelsPerSample >= 8) {
+          for (let place = 0; place < values.length; place++) {
+            const value = values[place];
+            if (value !== null) ctx.fillRect(xOf(view.first + place) - 2, y(value) - 2, 4, 4);
+          }
+        }
+      } else if (view?.ranges) {
+        // A pixel a column, from a view of a range that may be older than the one in view, as the digital columns are.
+        const ranges = view.ranges;
+        const columns = ranges.length / 2;
+        const scale = (analogDrawn.to - analogDrawn.from) / span;
+        const shift = ((analogDrawn.from - from) / span) * trace;
+        const columnWidth = Math.max(1, scale);
+        const bars = new Path2D();
+        const firstColumn = Math.max(0, Math.floor(-shift / scale) - 1);
+        const lastColumn = Math.min(columns, Math.ceil((trace - shift) / scale) + 1);
+        for (let column = firstColumn; column < lastColumn; column++) {
+          const lowest = ranges[column * 2];
+          const highest = ranges[column * 2 + 1];
+          if (lowest === null || highest === null) continue;
+          const x = GUTTER + shift + column * scale;
+          const y0 = y(highest);
+          const y1 = y(lowest);
+          bars.rect(x, y0, columnWidth, Math.max(1.5, y1 - y0));
+        }
+        ctx.globalAlpha = 0.85;
+        ctx.fill(bars);
+        ctx.globalAlpha = 1;
+      }
+      // What the marks are, said over the signal, each on a patch of the background.
+      ctx.font = `${Math.round(font * 0.75)}px ${color("--font-mono")}`;
+      for (const mark of marks) {
+        const text = formatValue(mark, meta.unit);
+        const at = Math.round(y(mark)) + (mark === low ? -7 : mark === high ? 7 : 0);
+        const wide = ctx.measureText(text).width + 6;
+        ctx.globalAlpha = 0.8;
+        ctx.fillStyle = color("--bg");
+        ctx.fillRect(GUTTER + 2, at - 7, wide, 14);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = color("--muted");
+        ctx.fillText(text, GUTTER + 5, at);
+      }
+      ctx.restore();
+    });
+
     // What the decoders found, a lane a row, under the channels.
     const lanesTop = layout.end - scroll;
     lanes.forEach((lane, index) => {
@@ -450,6 +589,7 @@
     void hover;
     void lanes;
     void tab.labels;
+    void analogHover;
     void GUTTER;
     void scrollY;
     void appScheme();
@@ -501,10 +641,35 @@
     changed();
   }
 
-  /** Measures the pulse under the pointer: one question at a time. */
+  /** The analog channel under the pointer, the sample there, and its value. */
+  let analogHover: { channel: number; at: number; value: number | null } | null = $state(null);
+  /** What the analog channel under the pointer did between the cursors, and for which channel and cursors. */
+  let analogBetween: { channel: number; key: string; stats: AnalogStats | null } | null = $state(null);
+
+  /** Measures the pulse under the pointer, or an analog channel's value there: one question at a time. */
   let measuring = false;
   async function measureAt(x: number, y: number) {
     if (!capture.info || measuring) return;
+    const analog = analogAt(y);
+    if (x >= GUTTER && analog >= 0) {
+      measuring = true;
+      const at = sampleAt(x);
+      try {
+        hover = null;
+        analogHover = { channel: analog, at, value: await capture.analogValue(analog, at) };
+        // Between the cursors: asked again only when the channel or a cursor moved, as it reads every sample there.
+        if (capture.cursorA !== null && capture.cursorB !== null) {
+          const key = `${analog}:${capture.cursorA}:${capture.cursorB}`;
+          if (analogBetween?.key !== key) {
+            analogBetween = { channel: analog, key, stats: await capture.analogStats(analog, capture.cursorA, capture.cursorB) };
+          }
+        }
+      } finally {
+        measuring = false;
+      }
+      return;
+    }
+    analogHover = null;
     const channel = channelAt(y);
     if (x < GUTTER || channel < 0) {
       hover = null;
@@ -572,9 +737,40 @@
   /** The channel being renamed, in the field over its name. */
   let renaming: { channel: number; value: string } | null = $state(null);
 
-  /** A right-click on a channel's name renames it: the name it was given, or the one it came with. */
+  /** The analog channel being made digital, and the level typed for it. */
+  let leveling: { channel: number; value: string } | null = $state(null);
+
+  /** Makes the analog channel digital at the level typed, with a twentieth of its swing to spare; empty stops it. */
+  function level() {
+    if (!leveling || !capture.info) return;
+    const meta = capture.info.analog[leveling.channel];
+    const typed = leveling.value.trim();
+    const value = Number(typed);
+    leveling = null;
+    if (!meta) return;
+    if (typed === "") {
+      void tab.setThreshold(meta.name, null);
+    } else if (Number.isFinite(value)) {
+      const swing = (meta.high ?? 1) - (meta.low ?? 0);
+      void tab.setThreshold(meta.name, { level: value, hysteresis: Math.abs(swing) / 20 });
+    }
+  }
+
+  /**
+   * A right-click on a channel's name renames it: the name it was given, or the one it came with. On an analog
+   * channel's, it asks the level to make it digital at.
+   */
   function oncontextmenu(event: MouseEvent) {
     if (event.offsetX >= GUTTER || !capture.info) return;
+    const analog = analogAt(event.offsetY);
+    if (analog >= 0) {
+      event.preventDefault();
+      const meta = capture.info.analog[analog];
+      const known = tab.thresholds[meta.name]?.level;
+      const middle = ((meta.low ?? 0) + (meta.high ?? 0)) / 2;
+      leveling = { channel: analog, value: String(Number((known ?? middle).toPrecision(4))) };
+      return;
+    }
     const channel = channelAt(event.offsetY);
     if (channel < 0) return;
     event.preventDefault();
@@ -607,6 +803,7 @@
         capture.cursorA = null;
         capture.cursorB = null;
         between = null;
+        analogBetween = null;
       },
       Home: () => capture.fit(),
       End: () => capture.showEnd(),
@@ -653,7 +850,9 @@
   }
 
   /** The longest channel name, in characters: the readout keeps that much room for it, so nothing after it moves. */
-  const nameWidth = $derived(Math.max(2, ...tab.labels.map((label) => label.length)));
+  const nameWidth = $derived(
+    Math.max(2, ...tab.labels.map((label) => label.length), ...(capture.info?.analog.map((analog) => analog.name.length) ?? [])),
+  );
 </script>
 
 <svelte:window {onkeydown} />
@@ -747,10 +946,15 @@
       {onpointermove}
       {onpointerup}
       {oncontextmenu}
-      title={pointer && pointer.x < GUTTER ? "Click: double height. Right-click: rename" : undefined}
+      title={pointer && pointer.x < GUTTER
+        ? analogAt(pointer.y) >= 0
+          ? "Right-click: make it digital at a level, for decoders"
+          : "Click: double height. Right-click: rename"
+        : undefined}
       onpointerleave={() => {
         pointer = null;
         hover = null;
+        analogHover = null;
       }}
     ></canvas>
     {#if renaming}
@@ -773,6 +977,27 @@
         }}
       />
     {/if}
+    {#if leveling && capture.info}
+      {@const meta = capture.info.analog[leveling.channel]}
+      <input
+        class="rename"
+        aria-label="The level to make {meta?.name} digital at"
+        title="Digital at this level, in {meta?.unit || 'its unit'}, for decoders and the decoded list: a new channel. Empty stops making it."
+        placeholder="Digital at, such as 1.65"
+        style:top={`${layout.analogTops[leveling.channel] + (layout.analogHeight - 24) / 2}px`}
+        style:width={`${GUTTER - 20}px`}
+        bind:value={leveling.value}
+        use:chosen
+        onblur={level}
+        onkeydown={(event) => {
+          if (event.key === "Enter") level();
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            leveling = null;
+          }
+        }}
+      />
+    {/if}
     </div>
   </div>
 
@@ -786,7 +1011,16 @@
     <span class="b">B <span class="cell left" style:width="12ch">{capture.cursorB === null ? "Shift+click" : formatTick(capture.cursorB / rate, perPixel)}</span></span>
     {#if delta !== null}
       <span>B−A <span class="cell left" style:width="21ch">{formatTime(delta)}{delta !== 0 ? ` (${formatFrequency(1 / Math.abs(delta))})` : ""}</span></span>
-      {#if between && capture.info}
+      {#if analogHover && analogBetween?.stats && capture.info}
+        {@const stats = analogBetween.stats}
+        {@const unit = capture.info.analog[analogBetween.channel]?.unit ?? ""}
+        <span class="dim cell left" style:width="72ch"
+          >{capture.info.analog[analogBetween.channel]?.name}: {formatValue(stats.min, unit)} to {formatValue(stats.max, unit)}, mean {formatValue(
+            stats.mean,
+            unit,
+          )}, RMS {formatValue(stats.rms, unit)}{stats.period ? `, ${formatFrequency(rate / stats.period)}` : ""}</span
+        >
+      {:else if between && capture.info}
         <span class="dim"><span class="cell" style:width="9ch">{formatCount(between.edges)}</span> edges on <span class="cell left" style:width="{nameWidth}ch">{tab.labels[between.channel]}</span></span>
       {/if}
     {/if}
@@ -805,6 +1039,13 @@
         {:else}
           no edge on both sides
         {/if}
+      </span>
+    {:else if analogHover && capture.info}
+      {@const meta = capture.info.analog[analogHover.channel]}
+      <span class="hovering" style:min-width="{nameWidth + 76}ch">
+        <strong class="cell left" style:width="{nameWidth}ch">{meta?.name}</strong>
+        at <span class="cell" style:width="12ch">{formatTick(analogHover.at / rate, perPixel)}</span>:
+        <span class="cell" style:width="12ch">{analogHover.value === null ? "no value" : formatValue(analogHover.value, meta?.unit ?? "")}</span>
       </span>
     {/if}
   </div>

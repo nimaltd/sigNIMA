@@ -5,7 +5,7 @@
 
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { ADDONS_RAW, type Protocol, type Standing, compareVersions, readIndex, sha256, standing } from "./addons";
+import { ADDONS_RAW, GROUPS, type Protocol, type Standing, compareVersions, groupOf, readIndex, sha256, standing } from "./addons";
 import { catalog } from "./decode/catalog.svelte";
 
 /** The same fields as `AddonsState` in src-tauri's addons.rs. */
@@ -61,8 +61,10 @@ class Addons {
       const known = newest.get(protocol.id);
       if (!known || compareVersions(protocol.version, known.version) >= 0) newest.set(protocol.id, protocol);
     }
+    // By group, as Add decoder lists them, and by name in each.
+    const place = (protocol: Protocol) => GROUPS.indexOf(groupOf(protocol));
     return [...newest.values()]
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name))
       .map((protocol) => {
         const installed = this.installed[protocol.id];
         return { protocol, installed, removed: this.removed.includes(protocol.id), standing: standing(protocol, installed, this.app) };

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { ADDONS_REPO } from "./addons";
+  import { ADDONS_REPO, groupOf } from "./addons";
   import { type Row, addons } from "./addons.svelte";
   import { catalog } from "./decode/catalog.svelte";
   import Modal from "./Modal.svelte";
@@ -39,7 +39,10 @@
   </p>
 
   <div class="dlg-list list">
-    {#each addons.rows as row (row.protocol.id)}
+    {#each addons.rows as row, index (row.protocol.id)}
+      {#if index === 0 || groupOf(addons.rows[index - 1].protocol) !== groupOf(row.protocol)}
+        <div class="group">{groupOf(row.protocol)}</div>
+      {/if}
       <div class="dlg-row row">
         <div class="what">
           <span class="name">{row.protocol.name}</span>
@@ -90,6 +93,15 @@
 </Modal>
 
 <style>
+  .group {
+    padding: 6px 10px 2px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
   .list {
     max-height: 320px;
     margin-top: 10px;

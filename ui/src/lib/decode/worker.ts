@@ -48,6 +48,7 @@ async function inspect(request: InspectRequest): Promise<Inspected[]> {
           options: decoder.options ?? {},
           rows: decoder.rows,
           on: decoder.on,
+          group: decoder.group === "device" ? "device" : undefined,
         },
       });
     } catch (error) {

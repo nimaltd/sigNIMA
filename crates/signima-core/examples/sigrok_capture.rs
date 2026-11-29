@@ -54,6 +54,7 @@ fn main() {
         rate,
         samples,
         channels: device.channels.clone(),
+        analog: Vec::new(),
         trigger: None,
     };
     let stop = Arc::new(AtomicBool::new(false));

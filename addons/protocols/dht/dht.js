@@ -9,6 +9,7 @@ export default {
   version: "1.0.0",
   signima: "0.0.1",
   description: "Humidity and temperature sensors on one wire: DHT11, DHT22, AM2302",
+  group: "device",
   channels: [{ id: "data", name: "DATA" }],
   options: {
     model: { name: "Sensor", default: "DHT22", values: ["DHT11", "DHT22"] },

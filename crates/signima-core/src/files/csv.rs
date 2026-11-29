@@ -2,13 +2,20 @@
 //! `Sample` column first, the sample from which on the row's levels hold, so
 //! a long capture takes a row a change rather than a row a sample. The sample
 //! rate is in a comment, as sigrok writes it: `; Samplerate: 24 MHz`.
+//!
+//! A column with any other number in it is an analog channel, such as a
+//! scope's export, its value held from one row to the next.
 
 use std::fs;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use super::{FileResult, change_points, parse_rate, rate_text};
+use crate::analog::Analog;
 use crate::capture::{Capture, EdgeBuilder};
+
+/// The most samples an analog column is made of: each takes 4 bytes.
+const MOST_ANALOG_SAMPLES: u64 = 100_000_000;
 
 /// The sample rate taken when a file without one has no time column either.
 const RATE_UNKNOWN: u64 = 1_000_000;
@@ -38,7 +45,10 @@ pub fn read(path: &Path) -> FileResult<Capture> {
             continue;
         }
         let fields: Vec<&str> = line.split([',', ';', '\t']).map(str::trim).collect();
-        if header.is_none() && rows.is_empty() && fields.iter().any(|field| !is_level(field)) {
+        if header.is_none()
+            && rows.is_empty()
+            && fields.iter().any(|field| field.parse::<f64>().is_err())
+        {
             header = Some(fields.iter().map(|field| field.to_string()).collect());
             continue;
         }
@@ -67,7 +77,33 @@ pub fn read(path: &Path) -> FileResult<Capture> {
     }
     let sample_rate = rate.unwrap_or(RATE_UNKNOWN);
     let names: Vec<String> = header.iter().skip(skip).cloned().collect();
-    let mut builder = EdgeBuilder::new(names.clone());
+    // A column of 0 and 1 alone is a digital channel; any other number in it makes it analog.
+    let analog: Vec<bool> = (0..names.len())
+        .map(|column| {
+            rows.iter()
+                .any(|row| row.get(column + skip).is_some_and(|field| !is_level(field)))
+        })
+        .collect();
+    let digital_names: Vec<String> = names
+        .iter()
+        .zip(&analog)
+        .filter(|(_, is_analog)| !**is_analog)
+        .map(|(name, _)| name.clone())
+        .collect();
+    // Where each column goes: its place among the digital channels, or among the analog ones.
+    let mut places = Vec::new();
+    let (mut digital_count, mut analog_count) = (0, 0);
+    for &is_analog in &analog {
+        if is_analog {
+            places.push(Err(analog_count));
+            analog_count += 1;
+        } else {
+            places.push(Ok(digital_count));
+            digital_count += 1;
+        }
+    }
+    let mut changes: Vec<Vec<(u64, f32)>> = vec![Vec::new(); analog_count];
+    let mut builder = EdgeBuilder::new(digital_names);
     let mut last = 0;
     for (number, row) in rows.iter().enumerate() {
         let sample = if by_sample {
@@ -82,12 +118,37 @@ pub fn read(path: &Path) -> FileResult<Capture> {
         } else {
             number as u64
         };
-        for (channel, value) in row.iter().skip(skip).enumerate().take(names.len()) {
-            builder.set(channel, sample, *value == "1");
+        for (column, value) in row.iter().skip(skip).enumerate().take(names.len()) {
+            match places[column] {
+                Ok(channel) => builder.set(channel, sample, *value == "1"),
+                Err(channel) => changes[channel].push((sample, value.parse().unwrap_or(f32::NAN))),
+            }
         }
         last = sample;
     }
-    Ok(builder.finish(sample_rate, (last + 1).max(samples_said)))
+    let samples = (last + 1).max(samples_said);
+    let mut capture = builder.finish(sample_rate, samples);
+    if analog_count > 0 && samples > MOST_ANALOG_SAMPLES {
+        return Err(format!(
+            "its analog columns would take {samples} samples each: sigNIMA makes up to {MOST_ANALOG_SAMPLES}"
+        ));
+    }
+    let analog_names = names
+        .iter()
+        .zip(&analog)
+        .filter(|(_, is_analog)| **is_analog);
+    for ((name, _), changed) in analog_names.zip(changes) {
+        // Each value holds until the next row's.
+        let mut values = vec![f32::NAN; samples as usize];
+        for (place, &(from, value)) in changed.iter().enumerate() {
+            let to = changed.get(place + 1).map_or(samples, |next| next.0);
+            if from < to {
+                values[from as usize..to as usize].fill(value);
+            }
+        }
+        capture.analog.push(Analog::new(name.clone(), "", values));
+    }
+    Ok(capture)
 }
 
 fn is_level(field: &str) -> bool {
@@ -108,16 +169,39 @@ pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
     writeln!(out, "; Samples: {}", capture.samples).map_err(failed)?;
     let names: Vec<String> = names
         .iter()
+        .take(capture.channels.len())
+        .map(|name| name.as_ref())
+        .chain(capture.analog.iter().map(|channel| channel.name.as_str()))
         .map(|name| name.replace([',', '\n'], " "))
         .collect();
     writeln!(out, "Sample,{}", names.join(",")).map_err(failed)?;
+    // A row where any channel changes: an analog one wherever its value is not the one before.
+    let mut points = change_points(&capture.channels);
+    if !capture.analog.is_empty() {
+        points.push(0);
+        for channel in &capture.analog {
+            for (place, pair) in channel.values.windows(2).enumerate() {
+                if pair[0].to_bits() != pair[1].to_bits() {
+                    points.push(place as u64 + 1);
+                }
+            }
+        }
+        points.sort_unstable();
+        points.dedup();
+    }
     let mut line = String::new();
-    for at in change_points(&capture.channels) {
+    for at in points {
         line.clear();
         line.push_str(&at.to_string());
         for channel in &capture.channels {
             line.push(',');
             line.push(if channel.level_at(at) { '1' } else { '0' });
+        }
+        for channel in &capture.analog {
+            line.push(',');
+            if let Some(value) = channel.value_at(at) {
+                line.push_str(&value.to_string());
+            }
         }
         writeln!(out, "{line}").map_err(failed)?;
     }
@@ -139,6 +223,32 @@ mod tests {
         assert_eq!(capture.samples, 4);
         assert_eq!(capture.channels[0].edges, [1, 3]);
         assert_eq!(capture.channels[1].edges, [3]);
+    }
+
+    #[test]
+    fn a_column_of_other_numbers_is_analog() {
+        let dir = TempDir::new("csv-analog");
+        let path = dir.file("scope.csv");
+        // As a scope exports it: a time column, a channel in volts, and a digital one.
+        fs::write(
+            &path,
+            "Time [s],CH1,EN\n0,0.10,0\n0.001,1.65,1\n0.002,3.30,1\n0.003,1.65,0\n",
+        )
+        .unwrap();
+        let capture = read(&path).unwrap();
+        assert_eq!(capture.sample_rate, 1000);
+        assert_eq!(capture.channels.len(), 1);
+        assert_eq!(capture.channels[0].name, "EN");
+        assert_eq!(capture.channels[0].edges, [1, 3]);
+        assert_eq!(capture.analog[0].name, "CH1");
+        assert_eq!(capture.analog[0].values, [0.10, 1.65, 3.30, 1.65]);
+
+        // Written and read again: the digital channel, then the analog one.
+        let again = dir.file("again.csv");
+        write(&capture, &["EN"], &again).unwrap();
+        let back = read(&again).unwrap();
+        assert_eq!(back.channels, capture.channels);
+        assert_eq!(back.analog[0].values, capture.analog[0].values);
     }
 
     #[test]

@@ -519,6 +519,7 @@ mod tests {
                             when: When::Low,
                         },
                     ],
+                    analog: None,
                 }),
             },
             1,
@@ -535,6 +536,7 @@ mod tests {
                     channel: 0,
                     when: When::Rise,
                 }],
+                analog: None,
             }),
         };
         assert!(commands(&edge, 1).unwrap_err().contains("levels"));

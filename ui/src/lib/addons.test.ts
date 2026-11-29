@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { compareVersions, type Protocol, readIndex, sha256, standing, versionOf } from "./addons.ts";
+import { compareVersions, groupOf, type Protocol, readIndex, sha256, standing, versionOf } from "./addons.ts";
 
 const uart: Protocol = {
   id: "uart",
@@ -48,4 +48,12 @@ test("the index the installer holds is read, and each file is as its checksum sa
     assert.equal(await sha256(buffer), protocol.sha256, protocol.file);
   }
   assert.throws(() => readIndex({ format: "something else", protocols: [] }));
+});
+
+test("a decoder is listed as a protocol, a device, or a component on a bus", () => {
+  assert.equal(groupOf({}), "Protocols");
+  // Modbus RTU sits on a UART, and is a protocol still.
+  assert.equal(groupOf({ on: "uart" }), "Protocols");
+  assert.equal(groupOf({ group: "device" }), "Devices");
+  assert.equal(groupOf({ group: "device", on: "spi" }), "Components on a bus");
 });

@@ -10,6 +10,7 @@ export default {
   version: "1.0.0",
   signima: "0.0.1",
   description: "Addressable LEDs: WS2812, WS2812B, SK6812, NeoPixel",
+  group: "device",
   channels: [{ id: "din", name: "DIN" }],
   options: {
     order: { name: "Colour order", default: "GRB", values: ["GRB", "RGB", "BRG", "GRBW", "RGBW"] },

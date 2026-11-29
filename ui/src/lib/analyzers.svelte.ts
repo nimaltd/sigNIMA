@@ -7,14 +7,16 @@ import type { CaptureInfo } from "./capture.svelte";
 
 /**
  * The same fields as `Analyzer` in src-tauri's analyzers.rs: an FX2 board, a serial port a SUMP analyzer may be on,
- * or a device sigrok-cli found, with its logic channels and its rates.
+ * a Pico with LogicAnalyzer's firmware, or a device sigrok-cli found, with its logic channels and its rates.
  */
 export type Found = {
   id: string;
   name: string;
-  kind: "fx2" | "sump" | "sigrok";
+  kind: "fx2" | "sump" | "pico" | "sigrok";
   wide: boolean;
   channels?: string[];
+  /** A sigrok-cli device's analog channels, by name. */
+  analog?: string[];
   rates?: number[];
 };
 
@@ -42,8 +44,8 @@ export type Report = {
 /** The analyzers plugged in, the last time they were looked for. */
 export const analyzers: {
   found: Found[];
-  /** The rates FX2 boards and SUMP analyzers can take; a sigrok-cli device says its own. */
-  rates: Record<"fx2" | "sump", number[]>;
+  /** The rates FX2 boards, SUMP analyzers and Picos can take; a sigrok-cli device says its own. */
+  rates: Record<"fx2" | "sump" | "pico", number[]>;
   /** sigrok-cli, once looked for: null when it is not installed. */
   sigrok: SigrokCli | null;
   scanning: boolean;
@@ -51,7 +53,7 @@ export const analyzers: {
   scanned: boolean;
 } = $state({
   found: [],
-  rates: { fx2: [], sump: [] },
+  rates: { fx2: [], sump: [], pico: [] },
   sigrok: null,
   scanning: false,
   problem: "",
@@ -66,6 +68,7 @@ export async function scanAnalyzers(): Promise<void> {
       analyzers.rates = {
         fx2: await invoke<number[]>("analyzers_rates", { kind: "fx2" }),
         sump: await invoke<number[]>("analyzers_rates", { kind: "sump" }),
+        pico: await invoke<number[]>("analyzers_rates", { kind: "pico" }),
       };
     }
     analyzers.sigrok = await invoke<SigrokCli | null>("sigrok_cli");
@@ -89,6 +92,15 @@ export const LENGTHS = [0.001, 0.01, 0.1, 1, 10, 60, 0];
 
 /** The lengths a SUMP capture can have, in samples: what fits the analyzer's memory, at most. */
 export const SUMP_LENGTHS = [256, 1024, 4096, 16384, 65536, 262144];
+
+/**
+ * The lengths a Pico capture can have, in samples: what its memory holds, at most, which is 128 KB on a Pico and
+ * 384 KB on a Pico 2, a byte a sample for 8 channels, two for 16 and four for 24.
+ */
+export const PICO_LENGTHS = [1024, 4096, 16384, 32768, 65536, 131072, 262144, 393216];
+
+/** The channels a Pico takes: the first 8, 16 or 24. */
+export const PICO_CHANNELS = [8, 16, 24];
 
 /** The baud rates a SUMP analyzer is offered at; most take 115200, and a USB one any. */
 export const BAUDS = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];

@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Modal from "../Modal.svelte";
+  import { GROUPS, groupOf } from "../addons";
   import { type DecoderMeta, catalog } from "./catalog.svelte";
   import type { DecoderUse } from "./decoding.svelte";
 
@@ -109,8 +110,9 @@
       return words.every((word) => text.includes(word));
     });
   });
+  // Protocols first, then devices, then components on a bus, then the user's own.
   const grouped = $derived([
-    { title: "Protocols", list: found.filter((decoder) => decoder.addon) },
+    ...GROUPS.map((title) => ({ title, list: found.filter((decoder) => decoder.addon && groupOf(decoder) === title) })),
     { title: "Your decoders folder", list: found.filter((decoder) => !decoder.addon) },
   ]);
   /** The decoders as listed, protocols first. */

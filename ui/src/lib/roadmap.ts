@@ -5,7 +5,7 @@
 export type Phase = { number: number; name: string };
 
 /** The phase being built now. Everything in a later one is greyed out or says when it comes. */
-export const CURRENT_PHASE = 9;
+export const CURRENT_PHASE = 11;
 
 export const PHASES: Phase[] = [
   { number: 0, name: "Skeleton" },
@@ -17,7 +17,10 @@ export const PHASES: Phase[] = [
   { number: 6, name: "sigrok-cli" },
   { number: 7, name: "Triggers and long captures" },
   { number: 8, name: "More decoders" },
-  { number: 9, name: "1.0" },
+  { number: 9, name: "Help and the builds" },
+  { number: 10, name: "Analog channels" },
+  { number: 11, name: "More analyzers" },
+  { number: 12, name: "1.0" },
 ];
 
 /** A phase's name, such as "FX2 boards"; "" for a number that is not a phase. */

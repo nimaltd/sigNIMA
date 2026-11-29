@@ -4,7 +4,7 @@
 export default {
   id: "spi",
   name: "SPI",
-  version: "1.0.1",
+  version: "1.0.0",
   signima: "0.0.1",
   description: "Serial Peripheral Interface: SCK, MOSI, MISO and CS",
   channels: [{ id: "sck", name: "SCK" }],

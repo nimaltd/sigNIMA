@@ -88,6 +88,12 @@ pub struct TabSetup {
     /// While a capture runs, the seconds of the newest samples the view shows; 0 for the whole capture.
     #[serde(skip_serializing_if = "is_zero_f64")]
     pub follow: f64,
+    /// Whether a sigrok-cli device's analog channels are taken too.
+    #[serde(skip_serializing_if = "is_false")]
+    pub analog: bool,
+    /// Analog channels made digital, by name: the level, and the hysteresis around it.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub thresholds: BTreeMap<String, Threshold>,
     /// The decoders on it, in the order they were added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decoders: Vec<DecoderSetup>,
@@ -95,6 +101,14 @@ pub struct TabSetup {
 
 fn is_zero(value: &u64) -> bool {
     *value == 0
+}
+
+/// Where an analog channel is made digital: high above `level`, low below it,
+/// changing only once past it by half of `hysteresis`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Threshold {
+    pub level: f32,
+    pub hysteresis: f32,
 }
 
 fn is_zero_f64(value: &f64) -> bool {
@@ -227,6 +241,14 @@ mod tests {
                     channels: vec![0, 1, 2, 3],
                     names: [("D1".to_string(), "UART TX".to_string())].into(),
                     follow: 0.01,
+                    thresholds: [(
+                        "A0".to_string(),
+                        Threshold {
+                            level: 1.65,
+                            hysteresis: 0.25,
+                        },
+                    )]
+                    .into(),
                     ..tab("Board UART", TabKind::Device)
                 },
                 TabSetup {

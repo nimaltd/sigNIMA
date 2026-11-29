@@ -8,6 +8,8 @@
 
 use serde::Serialize;
 
+use crate::analog::Analog;
+
 /// One digital channel.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Channel {
@@ -35,13 +37,46 @@ impl Channel {
 }
 
 /// A whole capture.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Capture {
     /// Samples a second.
     pub sample_rate: u64,
     /// How many samples there are.
     pub samples: u64,
     pub channels: Vec<Channel>,
+    /// The analog channels, at the same rate, after the digital ones.
+    pub analog: Vec<Analog>,
+}
+
+impl Capture {
+    /// The part of it from sample `from` to before `to`, its samples counted from `from`.
+    pub fn part(&self, from: u64, to: u64) -> Capture {
+        let to = to.min(self.samples);
+        let from = from.min(to);
+        Capture {
+            sample_rate: self.sample_rate,
+            samples: to - from,
+            channels: self
+                .channels
+                .iter()
+                .map(|channel| Channel {
+                    name: channel.name.clone(),
+                    // An edge at `from` itself is in the level it starts at.
+                    initial: channel.level_at(from),
+                    edges: channel
+                        .edges_in(from + 1, to)
+                        .iter()
+                        .map(|edge| edge - from)
+                        .collect(),
+                })
+                .collect(),
+            analog: self
+                .analog
+                .iter()
+                .map(|analog| analog.part(from, to))
+                .collect(),
+        }
+    }
 }
 
 /// Turns samples, one after another, into channels of edges.
@@ -238,6 +273,7 @@ impl EdgeBuilder {
             sample_rate,
             samples: samples.max(self.next) - origin,
             channels: self.channels,
+            analog: Vec::new(),
         }
     }
 }

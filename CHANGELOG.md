@@ -133,6 +133,24 @@ The first release.
   worth, such as an ADC's codes in µV.
 - ADS1299 from sigNIMA-addon: TI's EEG front end on SPI, its commands, registers and
   each channel in µV.
+- Add decoder and Decode > Protocols list protocols, devices with signals of their own,
+  and components on a bus apart. A decoder says `group: "device"` to be one of the
+  last two.
+- Analog channels, beside the digital ones: read and written in `.sr` files as PulseView
+  does, VCD's real variables and CSV columns of decimals. Each is drawn three rows
+  high, the lowest to highest a pixel holds far out and a line through its samples
+  close in, its highest, lowest and zero marked. The pointer reads its value, and
+  between the cursors its lowest, highest, mean, RMS and frequency.
+- An analog channel made digital at a level: right-click its name. The new channel,
+  "A0 at 1.65 V", is read by decoders, and is made again in every capture of the tab.
+- sigrok-cli's analog channels, with Analog ticked in a capture tab: its demo device's
+  waves, and every device sigrok-cli takes them from at a rate it sets.
+- A trigger on an analog channel's level, beside the logic channels' in the trigger
+  bar: rising or falling through it, either, or above or below it. sigNIMA looks for
+  it, running sigrok-cli again until it comes, as a scope waits for its trigger.
+- The Raspberry Pi Pico and Pico 2 with gusmanb's LogicAnalyzer firmware, 6.0 and
+  later, found by themselves: their first 8, 16 or 24 channels at up to 100 MHz, into
+  their own memory, with a trigger on one channel's level or on a pattern of levels.
 
 ### Changed
 

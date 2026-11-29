@@ -6,10 +6,14 @@
 //! SUMP analyzer is its levels. For the others, FX2 boards and sigrok-cli, the
 //! trigger is found in the samples as they come: `Waiting` keeps only the part
 //! before it that the capture wants, and says when the capture is done.
+//!
+//! A capture with analog channels can also wait for one of them to cross a
+//! level, or to be above or below it: `find_in` looks for that in a whole
+//! capture, as sigrok-cli hands analog samples over at its end.
 
 use serde::{Deserialize, Serialize};
 
-use crate::capture::{Channel, EdgeBuilder};
+use crate::capture::{Capture, Channel, EdgeBuilder};
 
 /// What a channel must do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,15 +42,74 @@ pub struct Condition {
     pub when: When,
 }
 
+/// An analog channel's part of a trigger: crossing a level, or on one side of it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Level {
+    /// Which of the capture's analog channels.
+    pub channel: usize,
+    /// Rise goes up through the level, Fall down, Edge either way; High is
+    /// above it, Low below.
+    pub when: When,
+    /// In the channel's unit.
+    pub level: f32,
+}
+
 /// Every condition at once.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Trigger {
     pub conditions: Vec<Condition>,
+    /// An analog channel's level, read only where a capture has analog channels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub analog: Option<Level>,
 }
 
 impl Trigger {
+    /// Whether it has no logic channel's condition: its analog level aside.
     pub fn is_empty(&self) -> bool {
         self.conditions.is_empty()
+    }
+
+    /// The first sample in `[from, to)` of a whole capture where every
+    /// condition holds, its analog level's too. The level has a twentieth of the
+    /// channel's swing as hysteresis, so noise on it is not a crossing: a rise is
+    /// at the level, once it went that far below it, and a fall the other way.
+    pub fn find_in(&self, capture: &Capture, from: u64, to: u64) -> Option<u64> {
+        let Some(level) = self.analog else {
+            return self.find(&capture.channels, from, to);
+        };
+        let analog = capture.analog.get(level.channel)?;
+        let (low, high) = analog.bounds()?;
+        let hysteresis = (high - low) / 20.0;
+        // Made digital high above `at` by half the hysteresis, and low below it by as much.
+        let at = match level.when {
+            When::Rise | When::High => level.level - hysteresis / 2.0,
+            When::Fall | When::Low => level.level + hysteresis / 2.0,
+            When::Edge => level.level,
+        };
+        // The logic channels it names, and the analog one made digital, after them.
+        let mut channels: Vec<Channel> = Vec::new();
+        let mut conditions = Vec::new();
+        for condition in &self.conditions {
+            channels.push(capture.channels.get(condition.channel)?.clone());
+            conditions.push(Condition {
+                channel: channels.len() - 1,
+                when: condition.when,
+            });
+        }
+        channels.push(analog.to_channel("", at, hysteresis));
+        // Its edge says the sample, when it has one: it comes first.
+        conditions.insert(
+            0,
+            Condition {
+                channel: channels.len() - 1,
+                when: level.when,
+            },
+        );
+        Trigger {
+            conditions,
+            analog: None,
+        }
+        .find(&channels, from, to)
     }
 
     /// Whether every condition holds at `sample`.
@@ -200,7 +263,71 @@ mod tests {
                 .iter()
                 .map(|&(channel, when)| Condition { channel, when })
                 .collect(),
+            analog: None,
         }
+    }
+
+    /// A capture of 400 samples: a sine of 100 samples from -1 to 1 on its one
+    /// analog channel, a little noise on it, and A high from 250.
+    fn sine_capture() -> Capture {
+        let values = (0..400u32)
+            .map(|index| {
+                let noise = if index % 2 == 0 { 0.01 } else { -0.01 };
+                (f64::from(index) / 100.0 * std::f64::consts::TAU).sin() as f32 + noise
+            })
+            .collect();
+        Capture {
+            sample_rate: 1000,
+            samples: 400,
+            channels: vec![Channel {
+                name: "A".into(),
+                initial: false,
+                edges: vec![250],
+            }],
+            analog: vec![crate::analog::Analog::new("A0", "V", values)],
+        }
+    }
+
+    fn level(when: When, level: f32) -> Trigger {
+        Trigger {
+            conditions: Vec::new(),
+            analog: Some(Level {
+                channel: 0,
+                when,
+                level,
+            }),
+        }
+    }
+
+    #[test]
+    fn an_analog_level_is_found_where_it_is_crossed() {
+        let capture = sine_capture();
+        // Up through 0.5 a twelfth of the way into each period: at 8 or 9, then at 108 or 109.
+        let rise = level(When::Rise, 0.5).find_in(&capture, 0, 400).unwrap();
+        assert!((8..=9).contains(&rise), "{rise}");
+        let rise = level(When::Rise, 0.5).find_in(&capture, 20, 400).unwrap();
+        assert!((108..=109).contains(&rise), "{rise}");
+        // Down through 0.5 five twelfths of the way in.
+        let fall = level(When::Fall, 0.5).find_in(&capture, 0, 400).unwrap();
+        assert!((41..=42).contains(&fall), "{fall}");
+        // Below -0.9, from its first sample there.
+        let low = level(When::Low, -0.9).find_in(&capture, 0, 400).unwrap();
+        assert!((68..=69).contains(&low), "{low}");
+        // A level it never reaches.
+        assert_eq!(level(When::Rise, 2.0).find_in(&capture, 0, 400), None);
+        // With A high too: the first rise from 250 on.
+        let mut both = level(When::Rise, 0.5);
+        both.conditions.push(Condition {
+            channel: 0,
+            when: When::High,
+        });
+        let rise = both.find_in(&capture, 0, 400).unwrap();
+        assert!((308..=309).contains(&rise), "{rise}");
+        // With no analog level, the logic channels alone.
+        assert_eq!(
+            trigger(&[(0, When::Rise)]).find_in(&capture, 0, 400),
+            Some(250)
+        );
     }
 
     #[test]

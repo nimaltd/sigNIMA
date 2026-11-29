@@ -33,6 +33,8 @@ export type Decoder = {
   rows: Record<string, string>;
   /** For a decoder on top of another: the id of the one it takes values from. */
   on?: string;
+  /** Where Add decoder lists it: "device" for a chip or a device, such as a sensor or an ADC; a protocol otherwise. */
+  group?: "device";
   decode(s: Session): Iterator<Wait, void, Match> | void;
 };
 

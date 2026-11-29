@@ -12,6 +12,8 @@ export type DecoderInfo = {
   options: Record<string, OptionMeta>;
   rows: Record<string, string>;
   on?: string;
+  /** "device" for a chip or a device; a protocol otherwise. */
+  group?: "device";
 };
 
 /** What a decoder file is: JavaScript, or a packet description in YAML or JSON. */

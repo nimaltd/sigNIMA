@@ -1,6 +1,11 @@
 //! sigrok's session file, `.sr`: a zip holding a `metadata` file, which says
 //! the sample rate and the channels, and the samples themselves, in files of
 //! `unitsize` bytes a sample. PulseView and sigrok-cli read and write it.
+//!
+//! Analog channels are in files of their own, `analog-1-N-1` and on, a 32-bit
+//! float a sample, little endian, N being the channel's place among all of
+//! them, digital first. The metadata names each as `analogN`. It says no unit:
+//! a scope's are volts, as PulseView takes them to be.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -11,7 +16,11 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::{FileResult, parse_rate, rate_text, samples};
+use crate::analog::Analog;
 use crate::capture::{Capture, EdgeBuilder};
+
+/// The unit of an analog channel in a session file, which says none.
+const ANALOG_UNIT: &str = "V";
 
 /// Samples in each data file written, as sigrok splits them.
 const CHUNK: u64 = 4 * 1024 * 1024;
@@ -33,7 +42,16 @@ pub fn read(path: &Path) -> FileResult<Capture> {
         .get("total probes")
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| "the metadata does not say how many channels there are".to_string())?;
-    if probes == 0 || probes > 64 {
+    // The analog channels, by their place among all of them: analog9=A0.
+    let mut analog_names: Vec<(usize, String)> = device
+        .iter()
+        .filter_map(|(key, name)| {
+            let place = key.strip_prefix("analog")?.parse().ok()?;
+            Some((place, name.clone()))
+        })
+        .collect();
+    analog_names.sort();
+    if probes > 64 || (probes == 0 && analog_names.is_empty()) {
         return Err(format!("{probes} channels: sigNIMA reads 1 to 64"));
     }
     let unit: usize = device
@@ -62,7 +80,9 @@ pub fn read(path: &Path) -> FileResult<Capture> {
     );
 
     // The samples are in logic-1-1, logic-1-2 and so on, or in one file in old ones.
-    let parts: Vec<String> = if zip.by_name(&format!("{base}-1")).is_ok() {
+    let parts: Vec<String> = if probes == 0 {
+        Vec::new()
+    } else if zip.by_name(&format!("{base}-1")).is_ok() {
         (1..)
             .map(|part| format!("{base}-{part}"))
             .take_while(|name| zip.by_name(name).is_ok())
@@ -91,7 +111,32 @@ pub fn read(path: &Path) -> FileResult<Capture> {
         }
     }
 
-    let samples = builder.len();
+    // Each analog channel's parts, one after another: analog-1-9-1, analog-1-9-2...
+    let mut analog = Vec::new();
+    for (place, name) in analog_names {
+        let mut bytes = Vec::new();
+        for part in 1.. {
+            let Ok(mut data) = zip.by_name(&format!("analog-1-{place}-{part}")) else {
+                break;
+            };
+            data.read_to_end(&mut bytes)
+                .map_err(|error| format!("could not read {name}'s samples: {error}"))?;
+        }
+        let values = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|four| f32::from_le_bytes(*four))
+            .collect();
+        analog.push(Analog::new(name, ANALOG_UNIT, values));
+    }
+
+    let longest = analog
+        .iter()
+        .map(|channel| channel.values.len() as u64)
+        .max()
+        .unwrap_or(0);
+    let samples = builder.len().max(longest);
     let mut capture = builder.finish(sample_rate, samples);
     let kept: Vec<bool> = names.iter().map(Option::is_some).collect();
     let mut index = 0;
@@ -99,6 +144,7 @@ pub fn read(path: &Path) -> FileResult<Capture> {
         index += 1;
         kept[index - 1]
     });
+    capture.analog = analog;
     Ok(capture)
 }
 
@@ -126,10 +172,10 @@ fn device_section(metadata: &str) -> Option<HashMap<String, String>> {
 
 pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
     let count = capture.channels.len();
-    if count == 0 || count > 64 {
+    if count > 64 || (count == 0 && capture.analog.is_empty()) {
         return Err(format!("{count} channels: a session file holds 1 to 64"));
     }
-    let unit = count.div_ceil(8);
+    let unit = count.div_ceil(8).max(1);
     let file = File::create(path).map_err(|error| format!("could not write the file: {error}"))?;
     let mut zip = ZipWriter::new(BufWriter::new(file));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
@@ -140,11 +186,21 @@ pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
     zip.write_all(b"2").map_err(|error| failed(&error))?;
 
     let mut metadata = format!(
-        "[global]\n\n[device 1]\ncapturefile=logic-1\ntotal probes={count}\nsamplerate={}\ntotal analog=0\n",
-        rate_text(capture.sample_rate)
+        "[global]\n\n[device 1]\ncapturefile=logic-1\ntotal probes={count}\nsamplerate={}\ntotal analog={}\n",
+        rate_text(capture.sample_rate),
+        capture.analog.len()
     );
-    for (index, name) in names.iter().enumerate() {
+    for (index, name) in names.iter().enumerate().take(count) {
         metadata.push_str(&format!("probe{}={}\n", index + 1, name.replace('\n', " ")));
+    }
+    for (index, channel) in capture.analog.iter().enumerate() {
+        // An analog channel's name may be given after the digital ones'.
+        let name = names.get(count + index).copied().unwrap_or(&channel.name);
+        metadata.push_str(&format!(
+            "analog{}={}\n",
+            count + index + 1,
+            name.replace('\n', " ")
+        ));
     }
     metadata.push_str(&format!("unitsize={unit}\n"));
     zip.start_file("metadata", options)
@@ -156,7 +212,7 @@ pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
     let mut bytes = Vec::new();
     let mut part = 1;
     let mut from = 0;
-    while from < capture.samples {
+    while count > 0 && from < capture.samples {
         let to = (from + CHUNK).min(capture.samples);
         samples(&capture.channels, from, to, &mut values);
         bytes.clear();
@@ -168,6 +224,20 @@ pub fn write(capture: &Capture, names: &[&str], path: &Path) -> FileResult<()> {
         zip.write_all(&bytes).map_err(|error| failed(&error))?;
         part += 1;
         from = to;
+    }
+    for (index, channel) in capture.analog.iter().enumerate() {
+        for (part, chunk) in channel.values.chunks(CHUNK as usize).enumerate() {
+            bytes.clear();
+            for value in chunk {
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+            zip.start_file(
+                format!("analog-1-{}-{}", count + index + 1, part + 1),
+                options,
+            )
+            .map_err(|error| failed(&error))?;
+            zip.write_all(&bytes).map_err(|error| failed(&error))?;
+        }
     }
     zip.finish().map_err(|error| failed(&error))?;
     Ok(())
@@ -211,6 +281,59 @@ mod tests {
         assert_eq!(names, ["SCL", "SDA"]);
         assert_eq!(capture.channels[0].edges, [1, 3]);
         assert_eq!(capture.channels[1].edges, [2, 4]);
+    }
+
+    /// A session file as sigrok-cli writes one from its demo device: two of its
+    /// logic channels and two of its analog ones, A0 and A1 being channels 9 and 10.
+    #[test]
+    fn analog_channels_are_read_and_written_back() {
+        let dir = TempDir::new("srzip-analog");
+        let path = dir.file("demo.sr");
+        let mut zip = ZipWriter::new(File::create(&path).unwrap());
+        let options = SimpleFileOptions::default();
+        zip.start_file("version", options).unwrap();
+        zip.write_all(b"1").unwrap();
+        zip.start_file("metadata", options).unwrap();
+        zip.write_all(
+            b"[global]\nsigrok version=0.5.2\n\n[device 1]\ncapturefile=logic-1\ntotal probes=8\n\
+              samplerate=1 kHz\ntotal analog=2\nprobe1=D0\nprobe2=D1\nanalog9=A0\nanalog10=A1\nunitsize=1\n",
+        )
+        .unwrap();
+        zip.start_file("logic-1-1", options).unwrap();
+        zip.write_all(&[0b01, 0b10, 0b11, 0b00]).unwrap();
+        let floats = |values: &[f32]| {
+            values
+                .iter()
+                .flat_map(|value| value.to_le_bytes())
+                .collect::<Vec<u8>>()
+        };
+        zip.start_file("analog-1-9-1", options).unwrap();
+        zip.write_all(&floats(&[-10.0, -10.0])).unwrap();
+        zip.start_file("analog-1-9-2", options).unwrap();
+        zip.write_all(&floats(&[10.0, 10.0])).unwrap();
+        zip.start_file("analog-1-10-1", options).unwrap();
+        zip.write_all(&floats(&[0.0, 3.09, 5.88, 8.09])).unwrap();
+        zip.finish().unwrap();
+
+        let capture = read(&path).unwrap();
+        assert_eq!(capture.samples, 4);
+        assert_eq!(capture.channels.len(), 2);
+        let names: Vec<&str> = capture
+            .analog
+            .iter()
+            .map(|channel| channel.name.as_str())
+            .collect();
+        assert_eq!(names, ["A0", "A1"]);
+        assert_eq!(capture.analog[0].values, [-10.0, -10.0, 10.0, 10.0]);
+        assert_eq!(capture.analog[1].unit, "V");
+        assert_eq!(capture.analog[1].bounds(), Some((0.0, 8.09)));
+
+        // Written and read again, the same: the digital channels, and the analog ones after them.
+        let again = dir.file("again.sr");
+        write(&capture, &["D0", "D1"], &again).unwrap();
+        let back = read(&again).unwrap();
+        assert_eq!(back.channels, capture.channels);
+        assert_eq!(back.analog, capture.analog);
     }
 
     #[test]

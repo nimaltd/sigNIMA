@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { channelLabel, channelNumber, firstEndingAfter, formatCount, formatFrequency, formatTick, formatTime, laneBoxes, tickStep, ticks } from "./waveform.ts";
+import { channelLabel, channelNumber, firstEndingAfter, formatCount, formatValue, formatFrequency, formatTick, formatTime, laneBoxes, tickStep, ticks } from "./waveform.ts";
 
 test("a channel shows its number, then its name", () => {
   // An analyzer's channels are their numbers alone.
@@ -111,4 +111,16 @@ test("spans close enough to read are each drawn where they are", () => {
       [2, 150, 202],
     ],
   );
+});
+
+test("analog values read in their unit, with the prefix that fits", () => {
+  assert.equal(formatValue(3.3, "V"), "3.3 V");
+  assert.equal(formatValue(-0.0125, "V"), "-12.5 mV");
+  assert.equal(formatValue(0.00025, "V"), "250 µV");
+  assert.equal(formatValue(0, "V"), "0 V");
+  assert.equal(formatValue(1.778e-16, "V"), "0 V");
+  // A unit with a prefix of its own takes no other.
+  assert.equal(formatValue(187500.123, "µV"), "187500 µV");
+  assert.equal(formatValue(1234.567, ""), "1234.6");
+  assert.equal(formatValue(Number.NaN, "V"), "-");
 });
