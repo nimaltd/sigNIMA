@@ -76,6 +76,16 @@ class Addons {
     return this.rows.filter((row) => row.standing.kind === "update").length;
   }
 
+  /** How many protocols this sigNIMA can have are not installed, taken out ones too. */
+  get available(): number {
+    return this.rows.filter((row) => row.standing.kind === "available").length;
+  }
+
+  /** How many protocols are new here: not installed, and not taken out by the user. */
+  get fresh(): number {
+    return this.rows.filter((row) => row.standing.kind === "available" && !row.removed).length;
+  }
+
   /** Fetches a protocol from GitHub, checks it, and installs it in place of the one there. */
   async install(protocol: Protocol): Promise<void> {
     this.busy = protocol.id;
@@ -103,6 +113,13 @@ class Addons {
   async updateAll(): Promise<void> {
     for (const row of this.rows) {
       if (row.standing.kind === "update") await this.install(row.protocol);
+    }
+  }
+
+  /** Installs every protocol not installed that this sigNIMA can have, and every update. */
+  async installAll(): Promise<void> {
+    for (const row of this.rows) {
+      if (row.standing.kind === "available" || row.standing.kind === "update") await this.install(row.protocol);
     }
   }
 

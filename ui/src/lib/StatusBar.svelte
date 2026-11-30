@@ -24,9 +24,14 @@
     <span>No tab open</span>
   {/if}
   <span class="spacer"></span>
-  {#if addons.updates > 0}
-    <button class="updates" title="Decode > Protocols: newer versions are on sigNIMA-addon" onclick={onprotocols}>
-      {addons.updates === 1 ? "1 protocol update" : `${addons.updates} protocol updates`}
+  {#if addons.updates > 0 || addons.fresh > 0}
+    <button class="updates" title="Decode > Protocols: newer versions, and new protocols, are on sigNIMA-addon" onclick={onprotocols}>
+      {[
+        addons.updates === 0 ? "" : addons.updates === 1 ? "1 protocol update" : `${addons.updates} protocol updates`,
+        addons.fresh === 0 ? "" : addons.fresh === 1 ? "1 new protocol" : `${addons.fresh} new protocols`,
+      ]
+        .filter(Boolean)
+        .join(", ")}
     </button>
     <span class="divider"></span>
   {/if}

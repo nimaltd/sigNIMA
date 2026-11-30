@@ -82,6 +82,9 @@ pub struct TabSetup {
     /// The channels shown double height, counted from 0.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tall: Vec<usize>,
+    /// The channels left out of the view, by the name each came with: "D3", "A1". Decoders still read them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
     /// The names given to channels, by the name each came with: "D1" = "UART TX".
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub names: BTreeMap<String, String>,
@@ -241,6 +244,7 @@ mod tests {
                     channels: vec![0, 1, 2, 3],
                     names: [("D1".to_string(), "UART TX".to_string())].into(),
                     follow: 0.01,
+                    hidden: vec!["D3".into(), "A1".into()],
                     thresholds: [(
                         "A0".to_string(),
                         Threshold {

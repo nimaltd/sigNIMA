@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- A scroll bar through time under the waveforms: its thumb is the part in view; drag
+  it, click beside it to move a page, or turn the wheel over it.
+- Channels, over the waveforms: a tick for each channel, digital and analog, to show
+  it or leave it out of the view, with All and None. Decoders still read every one,
+  and the tab keeps the choice.
+- Install all in Decode > Protocols: every protocol not installed, and every update,
+  at once. The status bar counts new protocols on sigNIMA-addon as well as updates.
+
 - 39 more protocols, devices and chips from sigNIMA-addon, installed with the
   others: I3C, LIN, USB Power Delivery, SDIO and SD in native mode, MDIO, PS/2,
   Wiegand, IR remotes, DMX512, DShot, quadrature encoders and STEP/DIR; SMBus and

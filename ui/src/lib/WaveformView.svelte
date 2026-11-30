@@ -63,32 +63,49 @@
   let height = $state(0);
   const traceWidth = $derived(Math.max(1, width - GUTTER));
   const rowHeight = $derived(Math.max(22, Math.round(unzoomed(settings.font_size) * 2.2)));
-  /** Each channel's row: where it starts and how high it is, double for a signal shown double. */
+  /**
+   * Each channel's row: where it starts and how high it is, double for a signal shown double, and none for one left
+   * out of the view.
+   */
   const layout = $derived.by(() => {
     const tall = new Set(tab.tall);
+    const hidden = new Set(tab.hidden);
     const tops: number[] = [];
     const heights: number[] = [];
     let y = RULER;
-    (capture.info?.channels ?? []).forEach((_, index) => {
-      const size = tall.has(index) ? rowHeight * 2 : rowHeight;
+    (capture.info?.channels ?? []).forEach((name, index) => {
+      const size = hidden.has(name) ? 0 : tall.has(index) ? rowHeight * 2 : rowHeight;
       tops.push(y);
       heights.push(size);
       y += size;
     });
     // An analog channel's row, after the digital ones, three rows high.
     const analogTops: number[] = [];
-    for (const _ of capture.info?.analog ?? []) {
+    const analogHeights: number[] = [];
+    for (const meta of capture.info?.analog ?? []) {
+      const size = hidden.has(meta.name) ? 0 : rowHeight * 3;
       analogTops.push(y);
-      y += rowHeight * 3;
+      analogHeights.push(size);
+      y += size;
     }
-    return { tops, heights, analogTops, analogHeight: rowHeight * 3, end: y };
+    return { tops, heights, analogTops, analogHeights, end: y };
   });
+
+  /** Every channel, digital then analog, by the name it came with and as it shows, for the Channels menu. */
+  const channelList = $derived([
+    ...(capture.info?.channels ?? []).map((name, index) => ({ name, label: tab.labels[index] ?? name })),
+    ...(capture.info?.analog ?? []).map((meta) => ({ name: meta.name, label: meta.name })),
+  ]);
+  const shownCount = $derived(channelList.filter((item) => !tab.hidden.includes(item.name)).length);
+  /** Whether the Channels menu is open. */
+  let choosing = $state(false);
+  let chooser: HTMLElement | undefined = $state();
 
   /** The analog channel whose row is at `y` on the canvas, rows scrolled as they are, or -1 for none. */
   function analogAt(y: number): number {
     if (y < RULER) return -1;
     const at = y + scrollY;
-    return layout.analogTops.findIndex((top) => at >= top && at < top + layout.analogHeight);
+    return layout.analogTops.findIndex((top, index) => at >= top && at < top + layout.analogHeights[index]);
   }
 
   /** The analog channels' colors, as scopes have them: yellow, cyan, magenta, green. */
@@ -260,7 +277,7 @@
     info.channels.forEach((name, index) => {
       const top = rowTops[index] - scroll;
       const rows = rowHeights[index];
-      if (top > height || top + rows < RULER) return;
+      if (rows === 0 || top > height || top + rows < RULER) return;
       const high = top + rows * 0.22;
       const low = top + rows * 0.78;
       const wire = wires[index % wires.length];
@@ -360,8 +377,8 @@
     const tints = theme === "light" ? ANALOG_COLORS_LIGHT : ANALOG_COLORS;
     info.analog.forEach((meta, index) => {
       const top = layout.analogTops[index] - scroll;
-      const rows = layout.analogHeight;
-      if (top > height || top + rows < RULER) return;
+      const rows = layout.analogHeights[index];
+      if (rows === 0 || top > height || top + rows < RULER) return;
       const tint = tints[index % tints.length];
       if (analogHover?.channel === index) {
         ctx.fillStyle = color("--hover");
@@ -734,6 +751,50 @@
     drag = null;
   }
 
+  /**
+   * The time scroll bar's thumb, in pixels along its track: as wide as the part in view is of the whole capture, and
+   * 16 pixels at the least, so it can be taken hold of however far in the view is.
+   */
+  const thumb = $derived.by(() => {
+    const total = capture.total;
+    const span = capture.to - capture.from;
+    const width = Math.min(traceWidth, Math.max(16, (span / total) * traceWidth));
+    const room = traceWidth - width;
+    const left = total > span ? (capture.from / (total - span)) * room : 0;
+    return { left, width, room };
+  });
+  /** The thumb being dragged: where the pointer took it, and where it was. */
+  let thumbDrag: { x: number; left: number } | null = $state(null);
+
+  function onthumbdown(event: PointerEvent) {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    thumbDrag = { x: event.clientX, left: thumb.left };
+  }
+
+  function onthumbmove(event: PointerEvent) {
+    if (!thumbDrag || thumb.room <= 0) return;
+    const left = Math.min(thumb.room, Math.max(0, thumbDrag.left + event.clientX - thumbDrag.x));
+    const span = capture.to - capture.from;
+    const from = (left / thumb.room) * (capture.total - span);
+    capture.setRange(from, from + span);
+  }
+
+  /** A click on the track beside the thumb moves the view a page that way, as a scroll bar does. */
+  function ontrackdown(event: PointerEvent) {
+    if (event.button !== 0 || event.target !== event.currentTarget) return;
+    const span = capture.to - capture.from;
+    capture.pan(event.offsetX < thumb.left ? -span * 0.9 : span * 0.9);
+  }
+
+  /** The wheel over the scroll bar moves through time. */
+  function ontimewheel(event: WheelEvent) {
+    event.preventDefault();
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    capture.pan((delta / traceWidth) * (capture.to - capture.from) * 2);
+  }
+
   /** The channel being renamed, in the field over its name. */
   let renaming: { channel: number; value: string } | null = $state(null);
 
@@ -796,6 +857,10 @@
 
   function onkeydown(event: KeyboardEvent) {
     if (!active || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (choosing && event.key === "Escape") {
+      choosing = false;
+      return;
+    }
     if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
     const span = capture.to - capture.from;
     const keys: Record<string, () => void> = {
@@ -855,7 +920,12 @@
   );
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window
+  {onkeydown}
+  onpointerdown={(event) => {
+    if (choosing && chooser && event.target instanceof Node && !chooser.contains(event.target)) choosing = false;
+  }}
+/>
 
 <div class="waveforms">
   <div class="toolbar">
@@ -868,6 +938,33 @@
       <button class="btn small" title="Come closer (+)" onclick={() => capture.zoom(0.5)}>Zoom in</button>
       <button class="btn small" title="Go back (-)" onclick={() => capture.zoom(2)}>Zoom out</button>
       <button class="btn small" title="The whole capture (Home)" onclick={() => capture.fit()}>Fit</button>
+      <span class="chooser" bind:this={chooser}>
+        <button
+          class="btn small"
+          class:on={shownCount < channelList.length}
+          aria-expanded={choosing}
+          title="Choose the channels shown; decoders still read every one"
+          onclick={() => (choosing = !choosing)}
+        >
+          Channels{shownCount < channelList.length ? ` ${shownCount} of ${channelList.length}` : ""}
+        </button>
+        {#if choosing}
+          <div class="channel-menu" role="dialog" aria-label="Channels shown">
+            <div class="channel-menu-head">
+              <button class="btn small" onclick={() => tab.setHidden([])}>All</button>
+              <button class="btn small" onclick={() => tab.setHidden(channelList.map((item) => item.name))}>None</button>
+            </div>
+            <div class="channel-menu-list">
+              {#each channelList as item (item.name)}
+                <label class="channel-menu-row">
+                  <input type="checkbox" checked={!tab.hidden.includes(item.name)} onchange={() => tab.toggleHidden(item.name)} />
+                  <span>{item.label}</span>
+                </label>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </span>
       <span class="spacer"></span>
       {#if capture.note}<span class="dim note" title={capture.note}>{capture.note}</span>{/if}
     {:else if capture.loading}
@@ -935,7 +1032,7 @@
   {/if}
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="canvas" bind:this={host} onscroll={() => (scrollY = host.scrollTop)}>
+  <div class="canvas" id="waveforms" bind:this={host} onscroll={() => (scrollY = host.scrollTop)}>
     <div class="rows" style:height={`${Math.max(contentHeight, height)}px`}>
     <canvas
       bind:this={canvas}
@@ -984,7 +1081,7 @@
         aria-label="The level to make {meta?.name} digital at"
         title="Digital at this level, in {meta?.unit || 'its unit'}, for decoders and the decoded list: a new channel. Empty stops making it."
         placeholder="Digital at, such as 1.65"
-        style:top={`${layout.analogTops[leveling.channel] + (layout.analogHeight - 24) / 2}px`}
+        style:top={`${layout.analogTops[leveling.channel] + (layout.analogHeights[leveling.channel] - 24) / 2}px`}
         style:width={`${GUTTER - 20}px`}
         bind:value={leveling.value}
         use:chosen
@@ -1000,6 +1097,38 @@
     {/if}
     </div>
   </div>
+
+  {#if capture.info}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="timebar" onwheel={ontimewheel}>
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <div
+        class="track"
+        role="scrollbar"
+        aria-label="Time"
+        aria-orientation="horizontal"
+        aria-controls="waveforms"
+        aria-valuemin={0}
+        aria-valuemax={capture.total}
+        aria-valuenow={Math.round(capture.from)}
+        tabindex="-1"
+        style:margin-left={`${GUTTER}px`}
+        style:width={`${traceWidth}px`}
+        onpointerdown={ontrackdown}
+      >
+        <div
+          class="thumb"
+          class:moving={thumbDrag !== null}
+          style:left={`${thumb.left}px`}
+          style:width={`${thumb.width}px`}
+          onpointerdown={onthumbdown}
+          onpointermove={onthumbmove}
+          onpointerup={() => (thumbDrag = null)}
+          onpointercancel={() => (thumbDrag = null)}
+        ></div>
+      </div>
+    </div>
+  {/if}
 
   {#if tab.showList && tab.decoding.uses.length > 0}
     <DecodedList decoding={tab.decoding} {capture} onpick={pick} />
@@ -1185,6 +1314,85 @@
   .problem {
     margin: 8px 12px;
     color: var(--bad);
+  }
+
+  .chooser {
+    position: relative;
+  }
+
+  .channel-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    min-width: 200px;
+    padding: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  }
+
+  .channel-menu-head {
+    display: flex;
+    gap: 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .channel-menu-list {
+    max-height: 320px;
+    padding-top: 4px;
+    overflow-y: auto;
+  }
+
+  .channel-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 4px;
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .channel-menu-row:hover {
+    background: var(--hover);
+  }
+
+  .timebar {
+    padding: 3px 0;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+  }
+
+  .track {
+    position: relative;
+    height: 10px;
+    background: var(--bg);
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .thumb {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: var(--muted);
+    border-radius: 5px;
+    opacity: 0.55;
+    cursor: grab;
+  }
+
+  .thumb:hover,
+  .thumb.moving {
+    background: var(--accent);
+    opacity: 0.85;
+  }
+
+  .thumb.moving {
+    cursor: grabbing;
   }
 
   .canvas {

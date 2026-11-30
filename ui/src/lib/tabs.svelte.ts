@@ -26,6 +26,7 @@ export type TabSetup = {
   again?: boolean;
   stop_on?: string;
   tall?: number[];
+  hidden?: string[];
   names?: Record<string, string>;
   follow?: number;
   analog?: boolean;
@@ -87,6 +88,8 @@ export class Tab {
   showList = $state(false);
   /** The channels shown double height, counted from 0. */
   tall: number[] = $state([]);
+  /** The channels left out of the view, by the name each came with; decoders still read them. */
+  hidden: string[] = $state([]);
   /** The names given to channels, by the name each came with: "D1" = "UART TX". */
   names: Record<string, string> = $state({});
   /** While a capture runs, the seconds of the newest samples the view shows; 0 for the whole capture. */
@@ -113,6 +116,7 @@ export class Tab {
     this.again = setup.again ?? false;
     this.stopOn = setup.stop_on ?? "";
     this.tall = [...(setup.tall ?? [])];
+    this.hidden = [...(setup.hidden ?? [])];
     this.names = { ...(setup.names ?? {}) };
     this.follow = setup.follow ?? 0;
     this.thresholds = { ...(setup.thresholds ?? {}) };
@@ -161,6 +165,18 @@ export class Tab {
   /** Shows a channel double height, or back as it was. */
   toggleTall(channel: number): void {
     this.tall = this.tall.includes(channel) ? this.tall.filter((other) => other !== channel) : [...this.tall, channel].sort((a, b) => a - b);
+    changed();
+  }
+
+  /** Leaves the channel that came named `name` out of the view, or shows it again. */
+  toggleHidden(name: string): void {
+    this.hidden = this.hidden.includes(name) ? this.hidden.filter((other) => other !== name) : [...this.hidden, name];
+    changed();
+  }
+
+  /** Leaves these channels out of the view, and shows every other. */
+  setHidden(names: string[]): void {
+    this.hidden = [...names];
     changed();
   }
 
@@ -294,6 +310,7 @@ export class Tab {
       again: this.again,
       stop_on: this.stopOn,
       tall: [...this.tall],
+      hidden: [...this.hidden],
       names: { ...this.names },
       follow: this.follow,
       thresholds: { ...this.thresholds },

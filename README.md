@@ -48,7 +48,8 @@ How to use it is in the [help](https://nimaltd.github.io/signima/help/), and wha
 - **Open and save** sigrok's `.sr`, VCD and CSV: PulseView opens what sigNIMA saves.
 - **Waveforms** from the whole capture down to single samples, quick on a billion:
   cursors, the time and frequency between them, each pulse's width, period and duty
-  cycle, signals shown double height, and channels named as you wire them: "D1 UART TX".
+  cycle, a scroll bar through time, signals shown double height or left out of the view,
+  and channels named as you wire them: "D1 UART TX".
 - **Decode** 55 protocols, devices and chips, stacked one on another, in rows under
   the waveforms and in a list to search and export: UART, SPI, QSPI, I2C, I3C, I2S, CAN
   and CAN FD, LIN, USB, USB Power Delivery, SDIO, MDIO, SWD, JTAG, 1-Wire, PS/2,

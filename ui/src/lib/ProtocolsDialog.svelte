@@ -75,7 +75,12 @@
     {#if addons.checking}
       Reading sigNIMA-addon on GitHub...
     {:else if addons.online}
-      {addons.updates === 0 ? "All are the newest." : `${addons.updates} to update.`}
+      {[
+        addons.updates === 0 ? "All installed are the newest." : `${addons.updates} to update.`,
+        addons.available > 0 ? `${addons.available} not installed.` : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
     {:else}
       Not read from GitHub yet: these are the ones the installer holds.
     {/if}
@@ -88,6 +93,14 @@
   {#snippet buttons()}
     <button class="btn" disabled={addons.checking} onclick={() => void addons.check()}>Look again</button>
     <button class="btn" disabled={addons.updates === 0 || addons.busy !== null} onclick={() => void addons.updateAll()}>Update all</button>
+    <button
+      class="btn"
+      title="Installs every protocol not installed, those taken out too, and every update"
+      disabled={addons.available + addons.updates === 0 || addons.busy !== null}
+      onclick={() => void addons.installAll()}
+    >
+      Install all
+    </button>
     <button class="btn primary" onclick={onclose}>Close</button>
   {/snippet}
 </Modal>
