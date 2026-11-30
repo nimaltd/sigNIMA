@@ -73,6 +73,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
+## 🔏 Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org), for the Windows installers. Who builds, reviews
+and approves each signing, and what sigNIMA sends over the network, are in
+[CODE_SIGNING.md](CODE_SIGNING.md).
+
+---
+
 ## 📜 License
 
 Apache 2.0, see [LICENSE.md](LICENSE.md) and [NOTICE](NOTICE).
