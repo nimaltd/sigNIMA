@@ -5,6 +5,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-30
+
 ### Added
 
 - A scroll bar through time under the waveforms: its thumb is the part in view; drag
@@ -14,7 +16,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and the tab keeps the choice.
 - Install all in Decode > Protocols: every protocol not installed, and every update,
   at once. The status bar counts new protocols on sigNIMA-addon as well as updates.
-
 - 39 more protocols, devices and chips from sigNIMA-addon, installed with the
   others: I3C, LIN, USB Power Delivery, SDIO and SD in native mode, MDIO, PS/2,
   Wiegand, IR remotes, DMX512, DShot, quadrature encoders and STEP/DIR; SMBus and
@@ -189,5 +190,6 @@ The first release.
 - An FX2 capture no longer says samples were lost when it was too short to tell, with
   the USB transfers still on their way when it ended.
 
-[Unreleased]: https://github.com/nimaltd/sigNIMA/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/nimaltd/sigNIMA/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/nimaltd/sigNIMA/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/nimaltd/sigNIMA/releases/tag/v1.0.0
